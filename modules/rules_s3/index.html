@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.b63640c5.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.9e7ef565.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.00821560.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.8c5a8ad6.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.4c921bf4.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.0e4da6ef.js" defer=""></script>
-		<script src="/registry.2ff394e5.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.6f5a205c.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_s3/1.0.1"></head>
 
 	<body style="margin: 0 auto">
@@ -95,13 +95,7 @@ If you need to download multiple objects from a bucket, use the <a href="#s3_buc
 <p>To see how it all comes together, take a look at the <a href="https://github.com/tweag/rules_s3/blob/9f6b74541fb910e7807ca05e982697563137af00//examples/full/" target="_blank" rel="noopener noreferrer">full example</a>.</p>
 <p><a></a></p>
 <h2>s3_archive</h2>
-<pre lang="py">load("@rules_s3//s3:repo_rules.bzl", "s3_archive")
-
-s3_archive(<a href="#s3_archive-name">name</a>, <a href="#s3_archive-build_file">build_file</a>, <a href="#s3_archive-build_file_content">build_file_content</a>, <a href="#s3_archive-canonical_id">canonical_id</a>, <a href="#s3_archive-endpoint">endpoint</a>, <a href="#s3_archive-endpoint_style">endpoint_style</a>, <a href="#s3_archive-integrity">integrity</a>,
-           <a href="#s3_archive-patch_args">patch_args</a>, <a href="#s3_archive-patch_cmds">patch_cmds</a>, <a href="#s3_archive-patch_cmds_win">patch_cmds_win</a>, <a href="#s3_archive-patch_strip">patch_strip</a>, <a href="#s3_archive-patch_tool">patch_tool</a>, <a href="#s3_archive-patches">patches</a>,
-           <a href="#s3_archive-remote_patch_strip">remote_patch_strip</a>, <a href="#s3_archive-remote_patches">remote_patches</a>, <a href="#s3_archive-rename_files">rename_files</a>, <a href="#s3_archive-repo_mapping">repo_mapping</a>, <a href="#s3_archive-sha256">sha256</a>, <a href="#s3_archive-strip_prefix">strip_prefix</a>, <a href="#s3_archive-type">type</a>,
-           <a href="#s3_archive-url">url</a>)
-</pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">name</span></span></code></pre>
 
 <p>Downloads a Bazel repository as a compressed archive file from an S3 bucket, decompresses it,
 and makes its targets available for binding.</p>
@@ -112,20 +106,20 @@ or <code>"deb"</code>.</p>
   Suppose your code depends on a private library packaged as a <code>.tar.gz</code>
   which is available from s3://my_org_code/libmagic.tar.gz. This <code>.tar.gz</code> file
   contains the following directory structure:</p>
-<pre><code>MODULE.bazel
-src/
-  magic.cc
-  magic.h</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">MODULE</span><span style="color:#24292E">.bazel</span></span>
+<span class="line"><span style="color:#24292E">src</span><span style="color:#D73A49">/</span></span>
+<span class="line"><span style="color:#24292E">  magic.cc</span></span>
+<span class="line"><span style="color:#24292E">  magic.h</span></span></code></pre>
 <p>  In the local repository, the user creates a <code>magic.BUILD</code> file which
   contains the following target definition:</p>
-<pre><code>cc_library(
-    name = "lib",
-    srcs = ["src/magic.cc"],
-    hdrs = ["src/magic.h"],
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cc_library(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lib"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"src/magic.cc"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    hdrs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"src/magic.h"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>  Targets in the main repository can depend on this target if the
   following lines are added to <code>MODULE.bazel</code>:</p>
-<pre><code>s3_archive = use_repo_rule("@rules_s3//s3:repo_rules.bzl", "s3_archive")
+<pre><code lang="py">s3_archive = use_repo_rule("@rules_s3//s3:repo_rules.bzl", "s3_archive")
 
 s3_archive(
     name = "magic",

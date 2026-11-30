@@ -1,0 +1,43 @@
+export function runAction(action, signal, distro, progress, memory, executionTimeoutMs) {
+    signal.throwIfAborted();
+    const worker = new Worker(new URL("./guest-worker.js", import.meta.url), { type: "module" });
+    return new Promise((resolve, reject) => {
+        function abort() {
+            finish();
+            reject(signal.reason);
+        }
+        function finish() {
+            signal.removeEventListener("abort", abort);
+            worker.terminate();
+        }
+        signal.addEventListener("abort", abort, { once: true });
+        worker.onmessage = (event) => {
+            if (event.data.progress) {
+                progress?.(event.data.progress);
+                return;
+            }
+            if (event.data.memory) {
+                memory?.(event.data.memory);
+                return;
+            }
+            finish();
+            if (event.data.result)
+                resolve(event.data.result);
+            else if (event.data.timedOut)
+                reject(new DOMException(event.data.error, "TimeoutError"));
+            else
+                reject(new Error(event.data.error ?? "Guest worker stopped without a result"));
+        };
+        worker.onerror = event => {
+            finish();
+            reject(new Error(event.message || "Guest worker failed to start"));
+        };
+        try {
+            worker.postMessage({ action, distro, executionTimeoutMs });
+        }
+        catch (error) {
+            finish();
+            reject(error);
+        }
+    });
+}

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.b63640c5.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.6a8c21e0.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.98dc9b15.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.843f3db6.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.aeed5e46.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
-		<script src="/bcr.4ade5250.js" defer=""></script>
-		<script src="/registry.dfb3ed0f.pb.gz.b64.js" defer=""></script>
+		<script src="/bcr.46d7c357.js" defer=""></script>
+		<script src="/registry.308e76c4.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_scala_native/0.2.0-rc1"></head>
 
 	<body style="margin: 0 auto">
@@ -126,24 +126,24 @@
 <span class="line"><span style="color:#24292E">common </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">java_runtime_version</span><span style="color:#D73A49">=</span><span style="color:#24292E">remotejdk_17</span></span>
 <span class="line"><span style="color:#24292E">common </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#D73A49">@</span><span style="color:#24292E">protobuf</span><span style="color:#D73A49">//</span><span style="color:#24292E">bazel</span><span style="color:#D73A49">/</span><span style="color:#24292E">toolchains:prefer_prebuilt_protoc</span></span></code></pre>
 <h3>3. Write Scala Native code</h3>
-<pre><code lang="py">// HelloNative.scala
-package examples.native
-
-@main
-def sayHello(name: String): Unit =
-    println(s"Hello from Scala Native to $name")</code></pre>
-<pre><code>// NativeTest.scala
-package examples.native
-
-import org.junit.Test
-import org.junit.Assert.*
-
-class NativeTest:
-  @Test
-  def testMath(): Unit =
-    assertEquals("Basic arithmetic should work", 4, 2 + 2)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#D73A49">//</span><span style="color:#24292E"> HelloNative.scala</span></span>
+<span class="line"><span style="color:#24292E">package examples.native</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1">@main</span></span>
+<span class="line"><span style="color:#D73A49">def</span><span style="color:#6F42C1"> sayHello</span><span style="color:#24292E">(name: String): Unit </span><span style="color:#D73A49">=</span></span>
+<span class="line"><span style="color:#24292E">    println(s</span><span style="color:#032F62">"Hello from Scala Native to $name"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#D73A49">//</span><span style="color:#24292E"> NativeTest.scala</span></span>
+<span class="line"><span style="color:#24292E">package examples.native</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49">import</span><span style="color:#24292E"> org.junit.Test</span></span>
+<span class="line"><span style="color:#D73A49">import</span><span style="color:#24292E"> org.junit.Assert.</span><span style="color:#D73A49">*</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49">class</span><span style="color:#6F42C1"> NativeTest</span><span style="color:#24292E">:</span></span>
+<span class="line"><span style="color:#6F42C1">  @Test</span></span>
+<span class="line"><span style="color:#D73A49">  def</span><span style="color:#6F42C1"> testMath</span><span style="color:#24292E">(): Unit </span><span style="color:#D73A49">=</span></span>
+<span class="line"><span style="color:#24292E">    assertEquals(</span><span style="color:#032F62">"Basic arithmetic should work"</span><span style="color:#24292E">, </span><span style="color:#005CC5">4</span><span style="color:#24292E">, </span><span style="color:#005CC5">2</span><span style="color:#D73A49"> +</span><span style="color:#005CC5"> 2</span><span style="color:#24292E">)</span></span></code></pre>
 <h3>4. Define build targets</h3>
-<pre><code>load("@rules_scala_native//scala_native:scala_native_library.bzl", "scala_native_library")
+<pre><code lang="py">load("@rules_scala_native//scala_native:scala_native_library.bzl", "scala_native_library")
 load("@rules_scala_native//scala_native:scala_native_binary.bzl", "scala_native_binary")
 load("@rules_scala_native//scala_native:scala_native_test.bzl", "scala_native_test")
 

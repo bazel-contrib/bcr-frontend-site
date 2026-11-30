@@ -1,10 +1,34 @@
 import { signalWithTimeout } from "./abort.js";
+import { compareNames, maxOutputBytes, maxOutputDepth, maxOutputNodes } from "./output-tree.js";
 const sdkPath = "../vendor/unkernel/web.mjs";
 function workspacePath(path) {
     if (path.includes("\0") || path.split("/").some(part => !part || part === "." || part === "..")) {
         throw new Error(`Invalid workspace path: ${path}`);
     }
     return `/${path}`;
+}
+function checkSymlink(path, target) {
+    if (!target || target.startsWith("/") || target.includes("\0")) {
+        throw new Error("Invalid symlink target");
+    }
+    let depth = path.slice(1).split("/").length - 1;
+    for (const part of target.split("/")) {
+        if (part === "..") {
+            if (--depth < 0)
+                throw new Error("Symlink target escapes the workspace");
+        }
+        else if (part && part !== ".") {
+            depth++;
+        }
+    }
+}
+// Leave room in the 64 KiB kwtty OPEN frame for the session headers.
+const guestCommandFrameLimit = 48 * 1024;
+const actionCommandLimit = 2 * 1024 * 1024;
+function shellArgument(value) {
+    if (value.includes("\0"))
+        throw new Error("Invalid action argument");
+    return "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 export async function runGuestAction(action, signal, distro, progress, memory, executionTimeoutMs) {
     if (!action.argv.length || !action.argv[0])
@@ -29,23 +53,11 @@ export async function runGuestAction(action, signal, distro, progress, memory, e
     }
     for (const link of action.symlinks ?? []) {
         const path = workspacePath(link.path);
-        if (!link.target || link.target.startsWith("/") || link.target.includes("\0")) {
-            throw new Error("Invalid symlink target");
-        }
-        let depth = link.path.split("/").length - 1;
-        for (const part of link.target.split("/")) {
-            if (part === "..") {
-                if (--depth < 0)
-                    throw new Error("Symlink target escapes the workspace");
-            }
-            else if (part && part !== ".") {
-                depth++;
-            }
-        }
+        checkSymlink(path, link.target);
         workspace.writeLink(path, link.target);
     }
     const cwd = action.cwd ? workspacePath(action.cwd) : "";
-    const paths = action.outputs.map(path => cwd + workspacePath(path));
+    const paths = action.outputs.map(path => path ? cwd + workspacePath(path) : cwd || "/");
     for (const path of paths) {
         const parent = path.slice(0, path.lastIndexOf("/"));
         if (parent)
@@ -81,13 +93,33 @@ export async function runGuestAction(action, signal, distro, progress, memory, e
             return `${name}=${value}`;
         });
         // The SDK supplies guest login defaults. env -i gives the action its declared environment.
+        const args = [...environment, ...action.argv];
+        const encoder = new TextEncoder();
+        const bytes = args.reduce((total, value) => {
+            if (value.includes("\0"))
+                throw new Error("Invalid action argument");
+            // Include per-value kwtty framing and space for quoting large values.
+            return total + encoder.encode(value).length + 8;
+        }, 0);
+        if (bytes > actionCommandLimit)
+            throw new Error("Action arguments and environment exceed the guest limit");
+        let executable = "env";
+        let argumentsToRun = ["-i", ...args];
+        if (bytes > guestCommandFrameLimit) {
+            const control = new MemoryFs();
+            const launch = "exec env -i " + args.map(shellArgument).join(" ") + "\n";
+            control.writeFile("/launch", launch, { mode: 0o400 });
+            await vm.mount("/.bcr-action", control, { timeout: 20_000 });
+            executable = "/bin/sh";
+            argumentsToRun = ["/.bcr-action/launch"];
+        }
         progress?.({ message: "Running guest command", phase: "execute" });
         if (memory) {
             sample();
             timer = setInterval(sample, 2000);
         }
         const commandSignal = executionTimeoutMs === undefined ? signal : signalWithTimeout(signal, executionTimeoutMs);
-        const result = await vm.exec("env", ["-i", ...environment, ...action.argv], {
+        const result = await vm.exec(executable, argumentsToRun, {
             cwd: `/work${cwd}`,
             user: "root",
             encoding: "buffer",
@@ -103,19 +135,49 @@ export async function runGuestAction(action, signal, distro, progress, memory, e
             throw new Error(`Guest process ended with signal ${result.signal}`);
         progress?.({ message: "Reading guest outputs", phase: "collect" });
         const outputs = [];
-        for (const [index, path] of paths.entries()) {
-            const attr = workspace.stat(path);
-            if (!attr)
-                continue;
-            if (attr.type !== "file")
-                throw new Error(`Unsupported output type for ${action.outputs[index]}`);
-            outputs.push({
-                path: action.outputs[index],
-                bytes: workspace.readFile(path),
-                executable: Boolean((attr.mode ?? 0) & 0o111),
+        const outputDirectories = [];
+        const outputSymlinks = [];
+        let outputBytes = result.stdout.length + result.stderr.length;
+        let outputNodes = 0;
+        const collect = (path, name, depth) => {
+            const attributes = workspace.stat(path);
+            if (!attributes)
+                return;
+            if (++outputNodes > maxOutputNodes || depth > maxOutputDepth)
+                throw new Error("Action output tree exceeds browser limits");
+            if (attributes.type === "file") {
+                outputBytes += attributes.size ?? 0;
+                if (outputBytes > maxOutputBytes)
+                    throw new Error("Action exceeds the browser output limit");
+                return { name, type: "file", bytes: workspace.readFile(path), executable: Boolean((attributes.mode ?? 0) & 0o111) };
+            }
+            if (attributes.type === "symlink") {
+                const target = workspace.readlink(path);
+                checkSymlink(path, target);
+                return { name, type: "symlink", target };
+            }
+            const prefix = path.endsWith("/") ? path : path + "/";
+            const children = workspace.list(path).sort(compareNames).map(child => {
+                const entry = collect(prefix + child, child, depth + 1);
+                if (!entry)
+                    throw new Error("Missing entry in action output directory");
+                return entry;
             });
+            return { name, type: "directory", children };
+        };
+        for (const [index, path] of paths.entries()) {
+            const declared = action.outputs[index];
+            const entry = collect(path, declared, 0);
+            if (!entry)
+                continue;
+            if (entry.type === "file")
+                outputs.push({ path: declared, bytes: entry.bytes, executable: entry.executable });
+            if (entry.type === "directory")
+                outputDirectories.push({ path: declared, children: entry.children });
+            if (entry.type === "symlink")
+                outputSymlinks.push({ path: declared, target: entry.target });
         }
-        return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr, outputs };
+        return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr, outputs, outputDirectories, outputSymlinks };
     }
     finally {
         clearInterval(timer);

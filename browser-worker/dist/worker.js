@@ -1,3 +1,4 @@
+import { signalWithTimeout } from "./abort.js";
 import { BrowserBlobCache } from "./blob-cache.js";
 import { runAction } from "./runner.js";
 import { decodeAction, decodeCommand, decodeDirectory, digestSize } from "./reapi.js";
@@ -111,13 +112,13 @@ export class BrowserWorker {
         for (let attempt = 0;; attempt++) {
             signal.throwIfAborted();
             try {
-                return await this.#rpc(method, message, AbortSignal.any([signal, AbortSignal.timeout(20_000)]));
+                return await this.#rpc(method, message, signalWithTimeout(signal, 20_000));
             }
             catch (error) {
                 if (signal.aborted || !(error instanceof SchedulerRequestError) || !error.retryable ||
                     error.status === 401 || error.status === 409)
                     throw error;
-                const backoff = AbortSignal.any([signal, AbortSignal.timeout(Math.min(200 << Math.min(attempt, 5), 5000))]);
+                const backoff = signalWithTimeout(signal, Math.min(200 << Math.min(attempt, 5), 5000));
                 if (!backoff.aborted)
                     await new Promise(resolve => backoff.addEventListener("abort", () => resolve(), { once: true }));
             }
@@ -251,7 +252,7 @@ export class BrowserWorker {
                     { name: "Arch", value: "arm64" },
                     { name: "workerRuntime", value: "browser" },
                 ] },
-        }, AbortSignal.any([this.#stopPolling.signal, AbortSignal.timeout(20_000)]));
+        }, signalWithTimeout(this.#stopPolling.signal, 20_000));
         this.#session = registered.sessionId;
         const cache = this.#options.cacheInputs === false ? undefined : await BrowserBlobCache.open();
         const usage = await cache?.usage();

@@ -1,3 +1,4 @@
+import { signalWithTimeout } from "./abort.js";
 const sdkPath = "../vendor/unkernel/web.mjs";
 function workspacePath(path) {
     if (path.includes("\0") || path.split("/").some(part => !part || part === "." || part === "..")) {
@@ -11,8 +12,13 @@ export async function runGuestAction(action, signal, distro, progress, memory, e
     progress?.({ message: "Loading Unkernel SDK", phase: "prepare" });
     const { checkSupport, createKernel, MemoryFs } = await import(sdkPath);
     const support = await checkSupport();
-    if (!support.ok)
-        throw new Error(support.problems.join("; "));
+    if (!support.ok) {
+        const reason = support.problems.join("; ");
+        if (!support.jspi) {
+            throw new Error(`The Linux guest requires WebAssembly JSPI. Use Safari 27+, Firefox 153+, or a recent Chromium browser. ${reason}`);
+        }
+        throw new Error(reason);
+    }
     signal.throwIfAborted();
     const workspace = new MemoryFs();
     for (const path of action.directories ?? [])
@@ -52,7 +58,7 @@ export async function runGuestAction(action, signal, distro, progress, memory, e
     const sample = () => {
         if (!memory || pendingSample)
             return;
-        const signal = AbortSignal.any([stopSampling.signal, AbortSignal.timeout(1000)]);
+        const signal = signalWithTimeout(stopSampling.signal, 1000);
         pendingSample = vm.exec("/bin/cat", ["/proc/meminfo"], { signal, timeout: 1000 }).then(result => {
             const available = /^MemAvailable:\s+(\d+) kB/m.exec(result.stdout);
             const total = /^MemTotal:\s+(\d+) kB/m.exec(result.stdout);
@@ -80,8 +86,7 @@ export async function runGuestAction(action, signal, distro, progress, memory, e
             sample();
             timer = setInterval(sample, 2000);
         }
-        const timeout = executionTimeoutMs === undefined ? undefined : AbortSignal.timeout(executionTimeoutMs);
-        const commandSignal = timeout ? AbortSignal.any([signal, timeout]) : signal;
+        const commandSignal = executionTimeoutMs === undefined ? signal : signalWithTimeout(signal, executionTimeoutMs);
         const result = await vm.exec("env", ["-i", ...environment, ...action.argv], {
             cwd: `/work${cwd}`,
             user: "root",

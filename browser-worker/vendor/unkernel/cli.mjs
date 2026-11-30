@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import * as nodeModule from "node:module";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 nodeModule.enableCompileCache?.();
-const { BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, KernelInstance, NetStack, bundledBoot, cliSound, createImageFromKwsparse, createKernelOn, decodeSnapshot, directBackend, distroFetcher, domCodeToLinux, encodeSnapshot, formatProfile, frameToPpm, isCheckout, moduleIsMemory64, nodeFs, nodePlatform, openDisk, serveWasiPrograms, smpKernelFromBundle, symbolizeProfile, wispBackend } = await import("./_chunks/cli-imports.mjs");
+const { BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, FakeGattCentral, FakeSerialBackend, FakeUsbBackend, KernelInstance, VirtualLeController, fakeDemoPeripheral, NetStack, bundledBoot, cliCamera, cliSound, cliSoundIn, createImageFromKwsparse, createKernelOn, decodeSnapshot, directBackend, distroFetcher, domCodeToLinux, encodeSnapshot, formatProfile, frameToPpm, isCheckout, moduleIsMemory64, nodeFs, nodePlatform, openDisk, serveWasiPrograms, smpKernelFromBundle, symbolizeProfile, tailscaleArgs, wispBackend } = await import("./_chunks/cli-imports.mjs");
 const bundledKernelUrl = new URL("./unkernel.wasm", import.meta.url);
 const fetchDistro = distroFetcher(new URL("..", import.meta.url));
 const USAGE = `Usage: unkernel [kernel.wasm | --kernel kernel.wasm] [--distro alpine|debian|none|FILE|URL]
@@ -15,7 +16,10 @@ const USAGE = `Usage: unkernel [kernel.wasm | --kernel kernel.wasm] [--distro al
        [--disk image.ext4[:ro]|URL[:ro]]... [--snapshot]
        [--data FILE [--data-template FILE.kwsparse.gz]]
        [--no-net | --net-wisp URL] [--net-mtu N] [--no-jit] [--display[=WxH[@DPI]]] [--gpu]
-       [--sound | --sound-wav FILE] [--no-vsock] [--shm] [--worker[=shared|messages]] [--cpus N]
+       [--tailscale] [--tailscale-authkey KEY] [--tailscale-state FILE] [--tailscale-login-server URL]
+       [--tailscale-hostname NAME] [--tailscale-accept-routes] [--tailscale-rewrite]
+       [--tailscale-exit-node NAME]
+       [--sound | --sound-wav FILE] [--sound-in | --sound-in-wav FILE] [--camera[=h264]] [--no-vsock] [--shm] [--serial] [--bluetooth] [--usb] [--worker[=shared|messages]] [--cpus N]
        [--mount HOSTDIR:GUESTPATH[:ro]]... [--forward HOSTPORT:GUESTPORT]... [--wasi]
        [--restore FILE]
 
@@ -72,11 +76,24 @@ one (custom section unkernel.datadisk), else vendor/build/disk/kwdata.kwsparse.g
 (kernel/build.sh datadisk). An existing FILE is used in place, like --disk
 (--snapshot applies too).
 
-Networking (a user-mode NAT over host sockets) is on by default: --no-net
-disables it, --net-mtu N sets the MTU handed out by DHCP. The guest is
-10.0.2.15, gateway 10.0.2.2 (= host 127.0.0.1), DNS 10.0.2.3. --net-wisp URL
-sends the guest's TCP through a Wisp server instead (handshake with
-Origin: http://localhost, which wss://wisp.pi0.io:6680/ requires).
+Networking (a user-mode NAT of TCP and UDP over host sockets) is on by
+default: --no-net disables it, --net-mtu N sets the MTU handed out by DHCP.
+The guest is 10.0.2.15, gateway 10.0.2.2 (= host 127.0.0.1), DNS 10.0.2.3.
+--net-wisp URL sends the guest's TCP and UDP through a Wisp server instead.
+--tailscale (or any --tailscale-* option) also joins a tailnet: the guest
+reaches its peers' 100.x addresses through a Tailscale node relayed over
+DERP, and they reach the guest, which gets the address on a tailscale0
+interface (--tailscale-rewrite: not; 10.0.2.15 is mapped to it instead).
+The key is --tailscale-authkey KEY, else TS_AUTHKEY from the environment
+(read only when a --tailscale* option is given; it turns nothing on by
+itself), else the saved state; without one the login is interactive (the
+URL is printed). --tailscale-accept-routes adds the peers' subnet routes,
+--tailscale-exit-node NAME sends all other IPv4 traffic and DNS through
+that peer (its MagicDNS name, host name or 100.x address; it must offer
+itself as an exit node), and none to the backend while it cannot,
+--tailscale-login-server URL names the control server (headscale's
+server_url; default Tailscale's), --tailscale-hostname NAME the node (default
+unkernel), --tailscale-state FILE keeps its keys between runs (made 0600).
 
 kwemu's JIT tier (hot guest code compiled to WebAssembly) is offered by default;
 --no-jit runs the interpreter only (a kernel built without the JIT never
@@ -108,7 +125,9 @@ everything else is messages either way.
 N CPUs, each another instance of the kernel in its own thread on a shared
 memory, each with its own JIT; it implies --worker, and --stats prints the
 JIT counters per CPU. A UP kernel runs on one CPU (a log line says so). An SMP kernel has every device
-(their host side and their I/O stay with CPU 0) and snapshots.
+(their host side and their I/O stay with CPU 0) and snapshots. More CPUs than
+the host has threads (os.availableParallelism()) boot with a warning: the CPUs
+take turns, and waits for another CPU (IPIs, TLB shootdowns) get slow.
 
 --display gives the guest a display: /dev/fb0 (kwfb, 32 bpp XRGB8888), whose
 memory exists while a program has it open; 640x480, or --display=WxH (the
@@ -132,11 +151,29 @@ framebuffer on its scanout the display shows that instead of /dev/fb0's
 pixels; its size is --display's (implied, 640x480 by default).
 
 --sound-wav FILE gives the guest a sound card (kwsnd: ALSA hw:0,0, i.e.
-/dev/snd/pcmC0D0p, and OSS /dev/dsp; playback only) and writes what it plays
-to FILE as a WAV, in the format of the first stream (later ones are
-converted; gaps are not recorded). --sound gives the card and drops the
-output. Without either there is no sound card. Try glimmer --test (with
---display: a 3 s test signal) or the game, glimmer, in the guest.
+/dev/snd/pcmC0D0p, and OSS /dev/dsp) and writes what it plays to FILE as a
+WAV, in the format of the first stream (later ones are converted; gaps are
+not recorded). --sound gives the card and drops the output. Without either
+there is no sound card. Try glimmer --test (with --display: a 3 s test
+signal) or the game, glimmer, in the guest.
+
+--sound-in-wav FILE gives the card a capture source (hw:0,0 capture, i.e.
+/dev/snd/pcmC0D0c, and reads of /dev/dsp; implies the card): the guest
+records FILE (a PCM WAV, 8 or 16 bit, mixed to mono, resampled to the
+program's rate), once from the first capture on, then silence. --sound-in
+records a 440 Hz tone instead. Try arecord -d 2 -f S16_LE -r 48000 x.wav
+(alsa-utils), or dd if=/dev/dsp bs=8000 count=1 (8 kHz U8 mono).
+
+--camera gives the guest a camera (kwcam: V4L2 /dev/video0, YUYV and NV12,
+320x240, 640x480 and 1280x720 at 5 to 30 frames a second) that shows a test
+pattern: colour bars scrolling 4 pixels a frame and the frame number. Try
+v4l2-ctl --list-formats-ext and v4l2-ctl --stream-mmap --stream-count=30
+--stream-to=f.raw (v4l-utils), or ffmpeg -f v4l2 -i /dev/video0 -frames 30
+f.mkv. --camera=h264 also offers H.264, as a camera that encodes: a
+synthetic stream (grey, the frame number and a moving block, a key frame a
+second or as the GOP size control says) that the guest copies, e.g. ffmpeg
+-f v4l2 -input_format h264 -video_size 1280x720 -i /dev/video0 -c:v copy
+out.mkv. Without it there is no /dev/video0.
 
 The guest has a vsock device (kwvsock: AF_VSOCK, guest CID 3, host CID 2)
 with nothing listening on the host, so guest connections to CID 2 are
@@ -172,6 +209,23 @@ the host, which reads and writes their pages in place; the SDK's vm.shm). The
 CLI itself opens nothing; it is there for kwtest's checks. Without it there is
 no /dev/kwshm.
 
+--serial gives the guest serial ports (kwserial: /dev/ttyACM0 to ttyACM3) with a
+loopback on /dev/ttyACM0 (what the guest writes there it reads back; the input
+signals are all low) and nothing on the others (an open fails with ENODEV).
+There is no real serial port on Node; the page attaches Web Serial ports.
+
+--bluetooth gives the guest a Bluetooth adapter (kwbt: hci0, an emulated LE
+controller, VirtualLeController) whose only device is a fake BLE peripheral,
+"unkernel fake" (battery level, a heart rate that ticks while subscribed, and
+a loopback characteristic that notifies what is written to it). BlueZ in the
+guest (apt install bluez; bluetoothctl) scans, connects and uses it. There is
+no real Bluetooth on Node; the page attaches the browser's Web Bluetooth.
+--usb gives the guest a USB host controller (kwusb: a root hub with 4 ports)
+with the SDK's test device on port 1 (FakeUsbBackend: a vendor-class bulk
+loopback, an interrupt IN endpoint and an isochronous one, and a HID interface
+that is hidden as WebUSB would make it; lsusb shows 1209:0001). Node has no
+real USB device; the page attaches WebUSB devices.
+
 Interactive when stdin is a TTY (raw mode; Ctrl-] quits). With --input, the text
 is typed into the console after boot (\\n = Enter, ^C = Ctrl-C, {N} = pause N
 seconds, {sync} = ask the guest to sync, as the page does before the tab goes
@@ -184,7 +238,7 @@ Snapshots: {save=FILE} in --input saves the running machine to FILE and lets
 it run on, {suspend=FILE} saves it and stops it (exit 0, no clean shutdown),
 and --restore FILE resumes one instead of booting, with the same kernel (the
 snapshot carries the memory size; --mem, --initrd and --append do not apply)
-and the same devices (--no-net, --no-vsock, --display, --sound and --shm as
+and the same devices (--no-net, --no-vsock, --display, --sound, --sound-in, --camera and --shm as
 when it was saved), with or without --worker, and on as many CPUs (--cpus
 defaults to the snapshot's; another count is refused). --mount directories survive
 (without --worker), with the guest's open files on them: pass the same
@@ -255,6 +309,8 @@ if (!Number.isInteger(smpCpus) || smpCpus < 1 || smpCpus > 32) {
 	process.stderr.write("[host] --cpus N: 1 to 32 CPUs\n");
 	process.exit(1);
 }
+const hostThreads = availableParallelism();
+if (smpCpus > hostThreads) process.stderr.write(`[host] warning: ${smpCpus} CPUs on ${hostThreads} host CPU thread${hostThreads === 1 ? "" : "s"} (os.availableParallelism()): the CPUs take turns, and waits for another CPU (IPIs, TLB shootdowns) get slow\n`);
 const worker = !!workerArg || smpCpus > 1;
 const workerTransport = workerArg?.slice(9);
 if (workerTransport && workerTransport !== "shared" && workerTransport !== "messages") {
@@ -389,16 +445,31 @@ const log = (m) => process.stderr.write(m + "\n");
 const wisp = opt("net-wisp");
 const mtu = opt("net-mtu");
 const useNet = !flag("no-net");
-const netSpec = useNet && worker ? {
+const tsStatePath = opt("tailscale-state");
+if (tsStatePath && existsSync(tsStatePath)) chmodSync(tsStatePath, 384);
+const tsArgs = useNet ? tailscaleArgs(args, process.env) : void 0;
+const tailscale = tsArgs && {
+	...tsArgs,
+	state: tsStatePath && existsSync(tsStatePath) ? JSON.parse(readFileSync(tsStatePath, "utf8")) : void 0
+};
+const onTailscale = (e) => {
+	if (e.type === "authurl") log(`[tailscale] to log in, visit ${e.url}`);
+	else if (e.type === "state" && tsStatePath) {
+		writeFileSync(tsStatePath, JSON.stringify(e.state, null, 2) + "\n", { mode: 384 });
+		chmodSync(tsStatePath, 384);
+	}
+};
+const netSpec = useNet && (worker || tailscale) ? {
 	kind: "net",
 	backend: wisp ? {
 		kind: "wisp",
 		servers: wisp
 	} : { kind: "direct" },
 	hostLoopback: !wisp,
-	mtu: mtu ? Number(mtu) : void 0
+	mtu: mtu ? Number(mtu) : void 0,
+	tailscale
 } : void 0;
-const net = !useNet || worker ? void 0 : new NetStack({
+const net = !useNet || netSpec ? void 0 : new NetStack({
 	backend: wisp ? wispBackend(wisp, { log }) : directBackend(),
 	hostLoopback: !wisp,
 	mtu: mtu ? Number(mtu) : void 0,
@@ -424,6 +495,19 @@ const displaySize = displayArg ? {
 	dpi: displayArg[3] ? Number(displayArg[3]) : void 0
 } : void 0;
 const sound = cliSound(opt("sound-wav"), flag("sound"), log);
+let soundIn;
+try {
+	soundIn = cliSoundIn(opt("sound-in-wav"), flag("sound-in"), log);
+} catch (e) {
+	process.stderr.write(`[host] --sound-in-wav: ${e?.message ?? e}\n`);
+	process.exit(1);
+}
+const cameraArg = args.find((a) => a === "--camera" || a.startsWith("--camera="));
+if (cameraArg && cameraArg !== "--camera" && cameraArg !== "--camera=h264") {
+	process.stderr.write(`[host] ${cameraArg}: --camera or --camera=h264\n`);
+	process.exit(1);
+}
+const camera = cliCamera(cameraArg === "--camera=h264" ? "h264" : !!cameraArg, log);
 const mounts = {};
 for (const [i, a] of args.entries()) {
 	if (a !== "--mount") continue;
@@ -541,12 +625,22 @@ try {
 		onDisplay: (m) => log(m ? `[host] display: ${m.width}x${m.height}, stride ${m.stride}` : "[host] display: closed"),
 		onInput: (s) => log(`[host] evdev: keyboard ${s.keyboard ? "open" : "closed"}, mouse ${s.mouse ? "open" : "closed"}, tablet ${s.tablet ? "open" : "closed"}`),
 		sound: sound.option,
+		soundIn: soundIn.option,
+		camera: camera.option,
 		vsock: !flag("no-vsock"),
 		shm: flag("shm"),
+		serial: flag("serial") ? { attach: [new FakeSerialBackend()] } : void 0,
+		bluetooth: flag("bluetooth") ? { attach: new VirtualLeController({
+			central: new FakeGattCentral([fakeDemoPeripheral()]),
+			address: "02:6B:77:62:74:01",
+			label: "Fake Bluetooth"
+		}) } : void 0,
+		usb: flag("usb") ? { attach: [new FakeUsbBackend()] } : void 0,
 		mounts,
 		restore,
 		distro,
-		profile
+		profile,
+		onTailscale
 	};
 	vm = worker ? await createKernelOn(nodePlatform(bundledKernelUrl), {
 		...common,
@@ -558,7 +652,7 @@ try {
 	}) : await createKernelOn(nodePlatform(bundledKernelUrl), {
 		...common,
 		disks,
-		net
+		net: net ?? netSpec
 	});
 	if (worker) log(`[host] kernel worker: input and frames by ${vm.transport === "shared" ? "shared memory" : "messages"}`);
 	if (vm.distro) log(`[host] distro: ${/^https?:/.test(vm.distro.name) ? vm.distro.name : rel(vm.distro.name)} is /dev/wda (${vm.distro.fs}, label ${vm.distro.label}, ${(vm.distro.size / 1048576).toFixed(1)} MiB, read-only)`);
@@ -693,6 +787,8 @@ function finish(res) {
 function finishNow(res) {
 	if (interactive) process.stdin.setRawMode(false);
 	sound.close(flag("stats") ? vm.stats().sound : void 0);
+	soundIn.close(flag("stats") ? vm.stats().soundIn : void 0);
+	camera.close(flag("stats") ? vm.stats().camera : void 0);
 	if (flag("stats")) {
 		const s = vm.stats();
 		process.stderr.write(`[host] ${path.basename(kernelPath)} (${moduleIsMemory64(module) ? "memory64" : "32-bit memory"}), compile ${tCompile.toFixed(0)} ms, ran ${(s.uptimeMs / 1e3).toFixed(2)} s, switches ${s.switches}, idles ${s.idles}, yields ${s.yields}\n`);

@@ -1,3 +1,1660 @@
+const CAMERA_CODECS = ["H264"];
+const CAMERA_FOURCC_YUYV = 1448695129;
+const CAMERA_FOURCC_NV12 = 842094158;
+const CAMERA_FOURCC_I420 = 842093913;
+const CAMERA_FOURCC_H264 = 875967048;
+function cameraFourcc(f) {
+	return f === "NV12" ? CAMERA_FOURCC_NV12 : f === "I420" ? CAMERA_FOURCC_I420 : f === "H264" ? CAMERA_FOURCC_H264 : CAMERA_FOURCC_YUYV;
+}
+function cameraPixelFormat(fourcc) {
+	return fourcc === 1448695129 ? "YUYV" : fourcc === 842094158 ? "NV12" : fourcc === 842093913 ? "I420" : fourcc === 875967048 ? "H264" : null;
+}
+function camera420(f) {
+	return f === "I420" || f === "NV12";
+}
+function cameraCompressed(f) {
+	return f === "H264";
+}
+function cameraFrameBytes(f, width, height) {
+	return f === "YUYV" ? width * height * 2 : width * height * 3 / 2;
+}
+const yOf = (r, g, b) => (66 * r + 129 * g + 25 * b + 128 >> 8) + 16;
+const uOf = (r, g, b) => (-38 * r - 74 * g + 112 * b + 128 >> 8) + 128;
+const vOf = (r, g, b) => (112 * r - 94 * g - 18 * b + 128 >> 8) + 128;
+function rgbaToYuyv(src, width, height, out) {
+	let o = 0;
+	for (let y = 0; y < height; y++) {
+		let i = y * width * 4;
+		for (let x = 0; x < width; x += 2, i += 8) {
+			const r0 = src[i], g0 = src[i + 1], b0 = src[i + 2];
+			const r1 = src[i + 4], g1 = src[i + 5], b1 = src[i + 6];
+			const r = r0 + r1 >> 1, g = g0 + g1 >> 1, b = b0 + b1 >> 1;
+			out[o] = yOf(r0, g0, b0);
+			out[o + 1] = uOf(r, g, b);
+			out[o + 2] = yOf(r1, g1, b1);
+			out[o + 3] = vOf(r, g, b);
+			o += 4;
+		}
+	}
+}
+function rgbaToNv12(src, width, height, out) {
+	rgbaTo420(src, width, height, out, false);
+}
+function rgbaToI420(src, width, height, out) {
+	rgbaTo420(src, width, height, out, true);
+}
+function rgbaTo420(src, width, height, out, planar) {
+	const w4 = width * 4, n = width * height;
+	for (let y = 0; y < height; y++) {
+		let i = y * w4, o = y * width;
+		for (let x = 0; x < width; x++, i += 4) out[o++] = yOf(src[i], src[i + 1], src[i + 2]);
+	}
+	let o = n, u = n, v = n + (n >> 2);
+	for (let y = 0; y < height; y += 2) {
+		let i = y * w4;
+		for (let x = 0; x < width; x += 2, i += 8) {
+			const j = i + w4;
+			const r = src[i] + src[i + 4] + src[j] + src[j + 4] + 2 >> 2;
+			const g = src[i + 1] + src[i + 5] + src[j + 1] + src[j + 5] + 2 >> 2;
+			const b = src[i + 2] + src[i + 6] + src[j + 2] + src[j + 6] + 2 >> 2;
+			if (planar) {
+				out[u++] = uOf(r, g, b);
+				out[v++] = vOf(r, g, b);
+			} else {
+				out[o++] = uOf(r, g, b);
+				out[o++] = vOf(r, g, b);
+			}
+		}
+	}
+}
+function rgbaTo(format, src, width, height, out) {
+	if (format === "YUYV") rgbaToYuyv(src, width, height, out);
+	else rgbaTo420(src, width, height, out, format === "I420");
+}
+function camera420Layout(format, width, height) {
+	const n = width * height;
+	return format === "NV12" ? [{
+		offset: 0,
+		stride: width
+	}, {
+		offset: n,
+		stride: width
+	}] : [
+		{
+			offset: 0,
+			stride: width
+		},
+		{
+			offset: n,
+			stride: width >> 1
+		},
+		{
+			offset: n + (n >> 2),
+			stride: width >> 1
+		}
+	];
+}
+function yuv420To(src, layout, chroma, width, height, format, out) {
+	const yp = layout[0], up = layout[1], vp = chroma === "I420" ? layout[2] : layout[1];
+	const step = chroma === "I420" ? 1 : 2, vOff = chroma === "I420" ? 0 : 1;
+	if (format === "I420") {
+		for (let y = 0; y < height; y++) out.set(src.subarray(yp.offset + y * yp.stride, yp.offset + y * yp.stride + width), y * width);
+		const n = width * height, cw = width >> 1, ch = height >> 1;
+		let uo = n, vo = n + (n >> 2);
+		for (let y = 0; y < ch; y++) {
+			if (chroma === "I420") {
+				out.set(src.subarray(up.offset + y * up.stride, up.offset + y * up.stride + cw), uo);
+				out.set(src.subarray(vp.offset + y * vp.stride, vp.offset + y * vp.stride + cw), vo);
+				uo += cw;
+				vo += cw;
+				continue;
+			}
+			let c = up.offset + y * up.stride;
+			for (let x = 0; x < cw; x++, c += 2) {
+				out[uo++] = src[c];
+				out[vo++] = src[c + 1];
+			}
+		}
+		return;
+	}
+	if (format === "NV12") {
+		for (let y = 0; y < height; y++) out.set(src.subarray(yp.offset + y * yp.stride, yp.offset + y * yp.stride + width), y * width);
+		let o = width * height;
+		const cw = width >> 1;
+		for (let y = 0; y < height >> 1; y++) {
+			if (chroma === "NV12") {
+				out.set(src.subarray(up.offset + y * up.stride, up.offset + y * up.stride + width), o);
+				o += width;
+				continue;
+			}
+			let u = up.offset + y * up.stride, v = vp.offset + y * vp.stride;
+			for (let x = 0; x < cw; x++) {
+				out[o++] = src[u++];
+				out[o++] = src[v++];
+			}
+		}
+		return;
+	}
+	let o = 0;
+	for (let y = 0; y < height; y++) {
+		let yi = yp.offset + y * yp.stride;
+		let u = up.offset + (y >> 1) * up.stride, v = vp.offset + (y >> 1) * vp.stride + vOff;
+		for (let x = 0; x < width; x += 2) {
+			out[o] = src[yi];
+			out[o + 1] = src[u];
+			out[o + 2] = src[yi + 1];
+			out[o + 3] = src[v];
+			o += 4;
+			yi += 2;
+			u += step;
+			v += step;
+		}
+	}
+}
+function blackFrame(format, width, height, out) {
+	if (format !== "YUYV") {
+		out.fill(16, 0, width * height);
+		out.fill(128, width * height, width * height * 3 / 2);
+		return;
+	}
+	for (let i = 0; i < width * height * 2; i += 4) {
+		out[i] = 16;
+		out[i + 1] = 128;
+		out[i + 2] = 16;
+		out[i + 3] = 128;
+	}
+}
+const BARS = [
+	[
+		180,
+		128,
+		128
+	],
+	[
+		162,
+		44,
+		142
+	],
+	[
+		131,
+		156,
+		44
+	],
+	[
+		112,
+		72,
+		58
+	],
+	[
+		84,
+		184,
+		198
+	],
+	[
+		65,
+		100,
+		212
+	],
+	[
+		35,
+		212,
+		114
+	],
+	[
+		16,
+		128,
+		128
+	]
+];
+const DIGITS$1 = [
+	[
+		7,
+		5,
+		5,
+		5,
+		7
+	],
+	[
+		2,
+		6,
+		2,
+		2,
+		7
+	],
+	[
+		7,
+		1,
+		7,
+		4,
+		7
+	],
+	[
+		7,
+		1,
+		7,
+		1,
+		7
+	],
+	[
+		5,
+		5,
+		7,
+		1,
+		1
+	],
+	[
+		7,
+		4,
+		7,
+		1,
+		7
+	],
+	[
+		7,
+		4,
+		7,
+		5,
+		7
+	],
+	[
+		7,
+		1,
+		1,
+		1,
+		1
+	],
+	[
+		7,
+		5,
+		7,
+		5,
+		7
+	],
+	[
+		7,
+		5,
+		7,
+		1,
+		7
+	]
+];
+function testPattern(format, width, height, n, out) {
+	const barW = Math.max(2, Math.floor(width / 8)) & -2;
+	const shift = n * 4 % width;
+	const bar = (x) => BARS[Math.floor((x + shift) % width / barW) % 8];
+	const s = Math.max(2, Math.floor(height / 48));
+	const text = String(Math.floor(n) % 1e8);
+	const boxW = (text.length * 4 + 1) * s, boxH = 7 * s;
+	const inBox = (x, y) => x < boxW && y < boxH;
+	const ink = (x, y) => {
+		const cx = Math.floor(x / s) - 1, cy = Math.floor(y / s) - 1;
+		if (cx < 0 || cy < 0 || cy >= 5) return false;
+		const d = Math.floor(cx / 4), col = cx % 4;
+		if (d >= text.length || col === 3) return false;
+		return (DIGITS$1[text.charCodeAt(d) - 48][cy] >> 2 - col & 1) === 1;
+	};
+	const lumaAt = (x, y) => inBox(x, y) ? ink(x, y) ? 16 : 235 : bar(x)[0];
+	if (format !== "YUYV") {
+		for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) out[y * width + x] = lumaAt(x, y);
+		const n = width * height;
+		let o = n, u = n, v = n + (n >> 2);
+		for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
+			const c = inBox(x, y) ? null : bar(x);
+			if (format === "I420") {
+				out[u++] = c ? c[1] : 128;
+				out[v++] = c ? c[2] : 128;
+			} else {
+				out[o++] = c ? c[1] : 128;
+				out[o++] = c ? c[2] : 128;
+			}
+		}
+		return;
+	}
+	let o = 0;
+	for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 2) {
+		const c = inBox(x, y) ? null : bar(x);
+		out[o] = lumaAt(x, y);
+		out[o + 1] = c ? c[1] : 128;
+		out[o + 2] = lumaAt(x + 1, y);
+		out[o + 3] = c ? c[2] : 128;
+		o += 4;
+	}
+}
+const CHUNK_QUEUE_MAX = 32;
+const CHUNK_QUEUE_BYTES = 4 << 20;
+const CHUNK_CLOCK = () => performance.timeOrigin + performance.now();
+const counts = () => ({
+	pushed: 0,
+	keys: 0,
+	delivered: 0,
+	dropped: 0,
+	tooLarge: 0
+});
+var ChunkGate = class {
+	#needKey = true;
+	#askedAt = -1e400;
+	counts = counts();
+	#maxBytes;
+	#onKeyWanted;
+	#clock;
+	constructor(maxBytes, onKeyWanted, clock = CHUNK_CLOCK) {
+		this.#maxBytes = maxBytes;
+		this.#onKeyWanted = onKeyWanted;
+		this.#clock = clock;
+	}
+	admit(bytes, key, fits) {
+		this.counts.pushed++;
+		if (key) this.counts.keys++;
+		if (bytes <= 0 || bytes > this.#maxBytes) {
+			this.counts.tooLarge++;
+			return this.#drop(key);
+		}
+		if (this.#needKey && !key) return this.#drop(false, false);
+		if (!fits()) return this.#drop(key);
+		this.#needKey = false;
+		return true;
+	}
+	#drop(wasKey, ask = true) {
+		this.counts.dropped++;
+		const first = !this.#needKey;
+		this.#needKey = true;
+		const now = this.#clock();
+		if (ask && (first || wasKey && now - this.#askedAt >= 200)) {
+			this.#askedAt = now;
+			try {
+				this.#onKeyWanted();
+			} catch {}
+		}
+		return false;
+	}
+	gap() {
+		this.#drop(false);
+		this.counts.dropped--;
+	}
+};
+var CameraChunkQueue = class {
+	gate;
+	#chunks = [];
+	#bytes = 0;
+	#skipToKey = false;
+	#clock;
+	constructor(maxBytes, onKeyWanted, clock = CHUNK_CLOCK) {
+		this.gate = new ChunkGate(maxBytes, onKeyWanted, clock);
+		this.#clock = clock;
+	}
+	get length() {
+		return this.#chunks.length;
+	}
+	push(data, key, at) {
+		const fits = () => this.#chunks.length < 32 && this.#bytes + data.length <= 4194304;
+		if (!this.gate.admit(data.length, key, fits)) return false;
+		this.#chunks.push({
+			data,
+			key,
+			at: at ?? this.#clock()
+		});
+		this.#bytes += data.length;
+		return true;
+	}
+	read(out) {
+		for (;;) {
+			const c = this.#chunks.shift();
+			if (!c) return null;
+			this.#bytes -= c.data.length;
+			if (this.#skipToKey && !c.key) {
+				this.gate.counts.dropped++;
+				continue;
+			}
+			this.#skipToKey = false;
+			if (c.data.length > out.length) {
+				this.gate.counts.tooLarge++;
+				this.gate.counts.dropped++;
+				this.#skipToKey = true;
+				this.gate.gap();
+				continue;
+			}
+			out.set(c.data);
+			this.gate.counts.delivered++;
+			return {
+				bytes: c.data.length,
+				key: c.key,
+				ageMs: Math.max(0, this.#clock() - c.at)
+			};
+		}
+	}
+	clear() {
+		this.#chunks = [];
+		this.#bytes = 0;
+	}
+};
+const HEAD$2 = 0;
+const TAIL$1 = 1;
+const USED = 2;
+const COUNT = 3;
+const GEN = 4;
+const DROPPED$1 = 5;
+const SKIPPED = 6;
+const PUSHED = 7;
+const KEYS = 8;
+const TOO_LARGE = 9;
+const REC = 24;
+const F_KEY = 1;
+const F_WRAP = 2;
+function createChunkRing(bytes = CHUNK_QUEUE_BYTES) {
+	if (!Number.isInteger(bytes) || bytes < 65536 || bytes % 8) throw new RangeError(`chunk ring size must be a multiple of 8 >= 65536, got ${bytes}`);
+	return new SharedArrayBuffer(64 + bytes);
+}
+function ringViews$1(buffer) {
+	const cap = buffer.byteLength - 64;
+	if (cap < 65536 || cap % 8) throw new RangeError(`invalid chunk ring byteLength ${buffer.byteLength}`);
+	return {
+		ctrl: new Int32Array(buffer, 0, 16),
+		dv: new DataView(buffer, 64, cap),
+		bytes: new Uint8Array(buffer, 64, cap),
+		cap
+	};
+}
+const align8 = (n) => n + 7 & -8;
+var ChunkRingWriter = class {
+	#ctrl;
+	#dv;
+	#bytes;
+	#cap;
+	#head = 0;
+	#gen = -1;
+	#gate = null;
+	#clock;
+	constructor(buffer, clock = CHUNK_CLOCK) {
+		const v = ringViews$1(buffer);
+		this.#ctrl = v.ctrl;
+		this.#dv = v.dv;
+		this.#bytes = v.bytes;
+		this.#cap = v.cap;
+		this.#head = Atomics.load(this.#ctrl, HEAD$2);
+		this.#clock = clock;
+	}
+	start(gen, maxBytes, onKeyWanted) {
+		this.#gen = gen | 0;
+		this.#gate = new ChunkGate(maxBytes, onKeyWanted, this.#clock);
+		return this.#gate;
+	}
+	stop() {
+		this.#gate = null;
+	}
+	push(data, key, at) {
+		const gate = this.#gate;
+		if (!gate) return false;
+		const size = align8(REC + data.length);
+		let skip = 0;
+		const fits = () => {
+			if (size > this.#cap) return false;
+			const room = this.#cap - this.#head;
+			skip = room < size ? room : 0;
+			return Atomics.load(this.#ctrl, COUNT) < 32 && skip + size <= this.#cap - Atomics.load(this.#ctrl, USED);
+		};
+		const large = gate.counts.tooLarge;
+		Atomics.add(this.#ctrl, PUSHED, 1);
+		if (key) Atomics.add(this.#ctrl, KEYS, 1);
+		if (!gate.admit(data.length, key, fits)) {
+			Atomics.add(this.#ctrl, DROPPED$1, 1);
+			if (gate.counts.tooLarge !== large) Atomics.add(this.#ctrl, TOO_LARGE, 1);
+			return false;
+		}
+		if (skip) {
+			if (skip >= REC) this.#dv.setInt32(this.#head + 4, F_WRAP, true);
+			this.#head = 0;
+		}
+		const o = this.#head;
+		this.#dv.setInt32(o, data.length, true);
+		this.#dv.setInt32(o + 4, key ? F_KEY : 0, true);
+		this.#dv.setInt32(o + 8, this.#gen, true);
+		this.#dv.setInt32(o + 12, 0, true);
+		this.#dv.setFloat64(o + 16, at ?? this.#clock(), true);
+		this.#bytes.set(data, o + REC);
+		this.#head = (o + size) % this.#cap;
+		Atomics.store(this.#ctrl, HEAD$2, this.#head);
+		Atomics.add(this.#ctrl, USED, skip + size);
+		Atomics.add(this.#ctrl, COUNT, 1);
+		return true;
+	}
+	counts() {
+		return {
+			dropped: Atomics.load(this.#ctrl, DROPPED$1),
+			skipped: Atomics.load(this.#ctrl, SKIPPED)
+		};
+	}
+};
+var ChunkRingReader = class {
+	#ctrl;
+	#dv;
+	#bytes;
+	#cap;
+	#tail = 0;
+	#gen = 0;
+	#skipToKey = false;
+	#clock;
+	delivered = 0;
+	dropped = 0;
+	totals() {
+		const c = this.#ctrl;
+		return {
+			pushed: Atomics.load(c, PUSHED),
+			keys: Atomics.load(c, KEYS),
+			delivered: this.delivered,
+			dropped: this.dropped + Atomics.load(c, DROPPED$1),
+			tooLarge: Atomics.load(c, TOO_LARGE)
+		};
+	}
+	constructor(buffer, clock = CHUNK_CLOCK) {
+		const v = ringViews$1(buffer);
+		this.#ctrl = v.ctrl;
+		this.#dv = v.dv;
+		this.#bytes = v.bytes;
+		this.#cap = v.cap;
+		this.#tail = Atomics.load(this.#ctrl, TAIL$1);
+		this.#clock = clock;
+	}
+	start(gen) {
+		this.#gen = gen | 0;
+		Atomics.store(this.#ctrl, GEN, this.#gen);
+		this.#skipToKey = false;
+		while (Atomics.load(this.#ctrl, COUNT) > 0) this.#next(null);
+	}
+	read(out, onGap) {
+		while (Atomics.load(this.#ctrl, COUNT) > 0) {
+			const r = this.#next(out);
+			if (r === "gap") {
+				try {
+					onGap?.();
+				} catch {}
+				continue;
+			}
+			if (r) return r;
+		}
+		return null;
+	}
+	#next(out) {
+		let t = this.#tail, freed = 0;
+		const room = this.#cap - t;
+		if (room < REC || this.#dv.getInt32(t + 4, true) & F_WRAP) {
+			freed = room;
+			t = 0;
+		}
+		const len = this.#dv.getInt32(t, true), flags = this.#dv.getInt32(t + 4, true), gen = this.#dv.getInt32(t + 8, true);
+		const at = this.#dv.getFloat64(t + 16, true);
+		const size = align8(REC + Math.max(0, len));
+		const key = (flags & F_KEY) !== 0;
+		let res = null;
+		if (!out || gen !== this.#gen || len < 0 || t + REC + len > this.#cap) {
+			if (out) Atomics.add(this.#ctrl, SKIPPED, 1);
+			this.dropped++;
+		} else if (this.#skipToKey && !key) this.dropped++;
+		else if (len > out.length) {
+			Atomics.add(this.#ctrl, SKIPPED, 1);
+			this.dropped++;
+			this.#skipToKey = true;
+			res = "gap";
+		} else {
+			this.#skipToKey = false;
+			out.set(this.#bytes.subarray(t + REC, t + REC + len));
+			this.delivered++;
+			res = {
+				bytes: len,
+				key,
+				ageMs: Math.max(0, this.#clock() - at)
+			};
+		}
+		this.#tail = (t + size) % this.#cap;
+		Atomics.store(this.#ctrl, TAIL$1, this.#tail);
+		Atomics.sub(this.#ctrl, USED, freed + size);
+		Atomics.sub(this.#ctrl, COUNT, 1);
+		return res;
+	}
+};
+const LEVELS$1 = [
+	[
+		10,
+		1485,
+		99,
+		64
+	],
+	[
+		11,
+		3e3,
+		396,
+		192
+	],
+	[
+		12,
+		6e3,
+		396,
+		384
+	],
+	[
+		13,
+		11880,
+		396,
+		768
+	],
+	[
+		20,
+		11880,
+		396,
+		2e3
+	],
+	[
+		21,
+		19800,
+		792,
+		4e3
+	],
+	[
+		22,
+		20250,
+		1620,
+		4e3
+	],
+	[
+		30,
+		40500,
+		1620,
+		1e4
+	],
+	[
+		31,
+		108e3,
+		3600,
+		14e3
+	],
+	[
+		32,
+		216e3,
+		5120,
+		2e4
+	],
+	[
+		40,
+		245760,
+		8192,
+		2e4
+	],
+	[
+		41,
+		245760,
+		8192,
+		5e4
+	],
+	[
+		42,
+		522240,
+		8704,
+		5e4
+	],
+	[
+		50,
+		589824,
+		22080,
+		135e3
+	],
+	[
+		51,
+		983040,
+		36864,
+		24e4
+	],
+	[
+		52,
+		2073600,
+		36864,
+		24e4
+	]
+];
+function h264Level(width, height, fps, bitrate, high = false) {
+	const mbs = Math.ceil(width / 16) * Math.ceil(height / 16);
+	const side = Math.max(Math.ceil(width / 16), Math.ceil(height / 16));
+	for (const [idc, mbps, fs, br] of LEVELS$1) if (mbs <= fs && side * side <= 8 * fs && mbs * fps <= mbps && bitrate <= br * (high ? 1250 : 1e3)) return idc;
+	return 52;
+}
+const H264_PROFILES = [
+	{
+		name: "constrained baseline",
+		idc: 66,
+		flags: 224
+	},
+	{
+		name: "main",
+		idc: 77,
+		flags: 64
+	},
+	{
+		name: "high",
+		idc: 100,
+		flags: 0
+	}
+];
+const hex2 = (n) => n.toString(16).toUpperCase().padStart(2, "0");
+function h264Codec(profile, width, height, fps, bitrate) {
+	return `avc1.${hex2(profile.idc)}${hex2(profile.flags)}${hex2(h264Level(width, height, fps, bitrate, profile.idc === 100))}`;
+}
+function nalUnits(b) {
+	const out = [];
+	for (let i = 0; i + 3 < b.length; i++) {
+		if (b[i] !== 0 || b[i + 1] !== 0) continue;
+		if (b[i + 2] === 1) {
+			out.push({
+				at: i + 3,
+				type: b[i + 3] & 31
+			});
+			i += 2;
+		} else if (b[i + 2] === 0 && b[i + 3] === 1 && i + 4 < b.length) {
+			out.push({
+				at: i + 4,
+				type: b[i + 4] & 31
+			});
+			i += 3;
+		}
+	}
+	return out;
+}
+const nalTypes = (b) => nalUnits(b).map((n) => n.type);
+const START$2 = Uint8Array.of(0, 0, 0, 1);
+function concat$3(parts) {
+	const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+	let o = 0;
+	for (const p of parts) {
+		out.set(p, o);
+		o += p.length;
+	}
+	return out;
+}
+function avccToAnnexB(avcc) {
+	if (avcc.length < 7 || avcc[0] !== 1) return null;
+	const parts = [];
+	let o = 5;
+	for (let set = 0; set < 2; set++) {
+		if (o >= avcc.length) return null;
+		const n = set === 0 ? avcc[o] & 31 : avcc[o];
+		o++;
+		for (let i = 0; i < n; i++) {
+			if (o + 2 > avcc.length) return null;
+			const len = avcc[o] << 8 | avcc[o + 1];
+			o += 2;
+			if (o + len > avcc.length) return null;
+			parts.push(START$2, avcc.subarray(o, o + len));
+			o += len;
+		}
+	}
+	return parts.length ? concat$3(parts) : null;
+}
+function parameterSets(b) {
+	const units = nalUnits(b);
+	const parts = [];
+	let sps = false, pps = false;
+	for (let i = 0; i < units.length; i++) {
+		const u = units[i];
+		if (u.type !== 7 && u.type !== 8) continue;
+		let end = i + 1 < units.length ? units[i + 1].at - 3 : b.length;
+		if (end > u.at && b[end - 1] === 0 && i + 1 < units.length) end--;
+		parts.push(START$2, b.subarray(u.at, end));
+		if (u.type === 7) sps = true;
+		else pps = true;
+	}
+	return sps && pps ? concat$3(parts) : null;
+}
+function withParameterSets(chunk, sets) {
+	const t = nalTypes(chunk);
+	if (t.includes(7) && t.includes(8)) return chunk;
+	return sets ? concat$3([sets, chunk]) : null;
+}
+function constrainBaseline(b) {
+	let n = 0;
+	for (const u of nalUnits(b)) {
+		if (u.type !== 7 || u.at + 2 >= b.length) continue;
+		if (b[u.at + 1] !== 66 || b[u.at + 2] & 64) continue;
+		b[u.at + 2] = b[u.at + 2] | 64;
+		n++;
+	}
+	return n;
+}
+var Bits = class {
+	#buf = /* @__PURE__ */ new Uint8Array(4096);
+	#len = 0;
+	#cur = 0;
+	#n = 0;
+	#push(byte) {
+		if (this.#len === this.#buf.length) {
+			const b = new Uint8Array(this.#buf.length * 2);
+			b.set(this.#buf);
+			this.#buf = b;
+		}
+		this.#buf[this.#len++] = byte;
+	}
+	u(n, v) {
+		for (let i = n - 1; i >= 0; i--) {
+			this.#cur = this.#cur << 1 | Math.floor(v / 2 ** i) & 1;
+			if (++this.#n === 8) {
+				this.#push(this.#cur);
+				this.#cur = this.#n = 0;
+			}
+		}
+	}
+	ue(v) {
+		const x = v + 1, len = Math.floor(Math.log2(x));
+		this.u(len, 0);
+		this.u(len + 1, x);
+	}
+	se(v) {
+		this.ue(v <= 0 ? -2 * v : 2 * v - 1);
+	}
+	get aligned() {
+		return this.#n === 0;
+	}
+	align() {
+		while (this.#n) this.u(1, 0);
+	}
+	bytes(b) {
+		for (let i = 0; i < b.length; i++) this.#push(b[i]);
+	}
+	trailing() {
+		this.u(1, 1);
+		this.align();
+		return this.#buf.slice(0, this.#len);
+	}
+};
+function nal(refIdc, type, rbsp) {
+	const out = new Uint8Array(5 + rbsp.length + (rbsp.length >> 1) + 1);
+	out.set(START$2);
+	out[4] = refIdc << 5 | type;
+	let o = 5, zeros = 0;
+	for (const b of rbsp) {
+		if (zeros >= 2 && b <= 3) {
+			out[o++] = 3;
+			zeros = 0;
+		}
+		out[o++] = b;
+		zeros = b === 0 ? zeros + 1 : 0;
+	}
+	return out.slice(0, o);
+}
+const DIGITS = [
+	[
+		7,
+		5,
+		5,
+		5,
+		7
+	],
+	[
+		2,
+		6,
+		2,
+		2,
+		7
+	],
+	[
+		7,
+		1,
+		7,
+		4,
+		7
+	],
+	[
+		7,
+		1,
+		7,
+		1,
+		7
+	],
+	[
+		5,
+		5,
+		7,
+		1,
+		1
+	],
+	[
+		7,
+		4,
+		7,
+		1,
+		7
+	],
+	[
+		7,
+		4,
+		7,
+		5,
+		7
+	],
+	[
+		7,
+		1,
+		1,
+		1,
+		1
+	],
+	[
+		7,
+		5,
+		7,
+		5,
+		7
+	],
+	[
+		7,
+		5,
+		7,
+		1,
+		7
+	]
+];
+const GREY = 128;
+const BLACK = 16;
+const WHITE = 235;
+const BOX_W = 4;
+const BOX_H = 2;
+const LOG2_MAX_FRAME_NUM = 8;
+var H264Pattern = class {
+	width;
+	height;
+	fps;
+	keyInterval;
+	#mbw;
+	#mbh;
+	#level;
+	#sinceKey = 0;
+	#idr = 0;
+	#wantKey = true;
+	#block = -1;
+	constructor(opts) {
+		this.width = Math.max(16, Math.floor(opts.width / 2) * 2);
+		this.height = Math.max(16, Math.floor(opts.height / 2) * 2);
+		this.fps = opts.fps && opts.fps > 0 ? opts.fps : 30;
+		this.keyInterval = Math.max(1, Math.round(opts.keyInterval ?? this.fps));
+		this.#mbw = Math.ceil(this.width / 16);
+		this.#mbh = Math.ceil(this.height / 16);
+		this.#level = h264Level(this.width, this.height, this.fps, 4e6);
+	}
+	keyFrame() {
+		this.#wantKey = true;
+	}
+	frame(n) {
+		const key = this.#wantKey || this.#sinceKey >= this.keyInterval;
+		this.#wantKey = false;
+		if (key) this.#sinceKey = 0;
+		const frameNum = this.#sinceKey % 256;
+		this.#sinceKey++;
+		return {
+			data: key ? this.#keyFrame(n) : this.#pFrame(n, frameNum),
+			key
+		};
+	}
+	#sps() {
+		const b = new Bits();
+		b.u(8, 66);
+		b.u(8, 224);
+		b.u(8, this.#level);
+		b.ue(0);
+		b.ue(4);
+		b.ue(2);
+		b.ue(1);
+		b.u(1, 0);
+		b.ue(this.#mbw - 1);
+		b.ue(this.#mbh - 1);
+		b.u(1, 1);
+		b.u(1, 1);
+		const cropR = (this.#mbw * 16 - this.width) / 2, cropB = (this.#mbh * 16 - this.height) / 2;
+		b.u(1, cropR || cropB ? 1 : 0);
+		if (cropR || cropB) {
+			b.ue(0);
+			b.ue(cropR);
+			b.ue(0);
+			b.ue(cropB);
+		}
+		b.u(1, 1);
+		b.u(1, 0);
+		b.u(1, 0);
+		b.u(1, 1);
+		b.u(3, 5);
+		b.u(1, 0);
+		b.u(1, 1);
+		b.u(8, 6);
+		b.u(8, 6);
+		b.u(8, 6);
+		b.u(1, 0);
+		b.u(1, 1);
+		b.u(32, 1e3);
+		b.u(32, Math.round(this.fps * 2e3));
+		b.u(1, 0);
+		b.u(1, 0);
+		b.u(1, 0);
+		b.u(1, 0);
+		b.u(1, 1);
+		b.u(1, 1);
+		b.ue(0);
+		b.ue(0);
+		b.ue(16);
+		b.ue(16);
+		b.ue(0);
+		b.ue(1);
+		return nal(3, 7, b.trailing());
+	}
+	#pps() {
+		const b = new Bits();
+		b.ue(0);
+		b.ue(0);
+		b.u(1, 0);
+		b.u(1, 0);
+		b.ue(0);
+		b.ue(0);
+		b.ue(0);
+		b.u(1, 0);
+		b.u(2, 0);
+		b.se(0);
+		b.se(0);
+		b.se(0);
+		b.u(1, 1);
+		b.u(1, 0);
+		b.u(1, 0);
+		return nal(3, 8, b.trailing());
+	}
+	#marks(n) {
+		const out = /* @__PURE__ */ new Map();
+		const text = String(Math.floor(n) % 1e7);
+		const s = 2;
+		const boxW = Math.min(BOX_W, this.#mbw), boxH = Math.min(BOX_H, this.#mbh);
+		const luma = (px, py) => {
+			if (px >= boxW * 16 - 1 || py >= boxH * 16 - 1) return GREY;
+			const cx = Math.floor(px / s) - 1, cy = Math.floor(py / s) - 1;
+			if (cx < 0 || cy < 0 || cy >= 5) return WHITE;
+			const d = Math.floor(cx / 4), col = cx % 4;
+			if (d >= text.length || col === 3) return WHITE;
+			return (DIGITS[text.charCodeAt(d) - 48][cy] >> 2 - col & 1) === 1 ? BLACK : WHITE;
+		};
+		for (let my = 0; my < boxH; my++) for (let mx = 0; mx < boxW; mx++) {
+			const m = pcm((x, y) => luma(mx * 16 + x, my * 16 + y));
+			out.set(my * this.#mbw + mx, m);
+		}
+		if (this.#mbh > boxH) {
+			const col = Math.floor(n) % this.#mbw;
+			out.set(boxH * this.#mbw + col, pcm((x, y) => x === 15 || y === 15 ? GREY : WHITE));
+		}
+		return out;
+	}
+	#keyFrame(n) {
+		const marks = this.#marks(n);
+		this.#block = this.#mbh > Math.min(BOX_H, this.#mbh) ? Math.floor(n) % this.#mbw : -1;
+		const b = new Bits();
+		b.ue(0);
+		b.ue(7);
+		b.ue(0);
+		b.u(LOG2_MAX_FRAME_NUM, 0);
+		b.ue(this.#idr++ & 1);
+		b.u(1, 0);
+		b.u(1, 0);
+		b.se(0);
+		b.ue(1);
+		const count = this.#mbw * this.#mbh;
+		const pcmAt = (i) => marks.has(i);
+		for (let i = 0; i < count; i++) {
+			const m = marks.get(i);
+			if (m) {
+				b.ue(25);
+				b.align();
+				b.bytes(m);
+				continue;
+			}
+			b.ue(3);
+			b.ue(0);
+			b.se(0);
+			const x = i % this.#mbw, y = Math.floor(i / this.#mbw);
+			const a = x > 0 ? pcmAt(i - 1) ? 16 : 0 : -1, t = y > 0 ? pcmAt(i - this.#mbw) ? 16 : 0 : -1;
+			const nc = a >= 0 && t >= 0 ? a + t + 1 >> 1 : a >= 0 ? a : t >= 0 ? t : 0;
+			if (nc < 2) b.u(1, 1);
+			else if (nc < 4) b.u(2, 3);
+			else if (nc < 8) b.u(4, 15);
+			else b.u(6, 3);
+		}
+		return concat$3([
+			this.#sps(),
+			this.#pps(),
+			nal(3, 5, b.trailing())
+		]);
+	}
+	#pFrame(n, frameNum) {
+		const marks = this.#marks(n);
+		if (this.#block >= 0) {
+			const at = Math.min(BOX_H, this.#mbh) * this.#mbw + this.#block;
+			if (!marks.has(at)) marks.set(at, pcm(() => GREY));
+		}
+		this.#block = this.#mbh > Math.min(BOX_H, this.#mbh) ? Math.floor(n) % this.#mbw : -1;
+		const b = new Bits();
+		b.ue(0);
+		b.ue(5);
+		b.ue(0);
+		b.u(LOG2_MAX_FRAME_NUM, frameNum);
+		b.u(1, 0);
+		b.u(1, 0);
+		b.u(1, 0);
+		b.se(0);
+		b.ue(1);
+		const count = this.#mbw * this.#mbh;
+		let skip = 0;
+		for (let i = 0; i < count; i++) {
+			const m = marks.get(i);
+			if (!m) {
+				skip++;
+				continue;
+			}
+			b.ue(skip);
+			skip = 0;
+			b.ue(30);
+			b.align();
+			b.bytes(m);
+		}
+		if (skip) b.ue(skip);
+		return nal(2, 1, b.trailing());
+	}
+};
+function pcm(luma) {
+	const m = /* @__PURE__ */ new Uint8Array(384);
+	for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) m[y * 16 + x] = luma(x, y);
+	m.fill(128, 256);
+	return m;
+}
+const ENODEV$3 = 19;
+function cameraInitBits(codecs) {
+	let bits = 0;
+	CAMERA_CODECS.forEach((c, i) => {
+		if (codecs.includes(c)) bits |= 1 << i;
+	});
+	return bits;
+}
+function cameraSourceCodecs(source) {
+	try {
+		const c = source.compressed;
+		return Array.isArray(c) ? CAMERA_CODECS.filter((k) => c.includes(k)) : [];
+	} catch {
+		return [];
+	}
+}
+async function prepareCamera(camera, log, ms = 3e3) {
+	if (!camera || typeof camera !== "object" || typeof camera.prepare !== "function") return;
+	let timer;
+	try {
+		await Promise.race([Promise.resolve(camera.prepare()), new Promise((r) => timer = setTimeout(() => {
+			log(`[camera] the camera's prepare() took more than ${ms} ms: booting without waiting for it`);
+			r();
+		}, ms))]);
+	} catch (e) {
+		log(`[camera] the camera's prepare() failed: ${e?.message ?? e}`);
+	} finally {
+		if (timer !== void 0) clearTimeout(timer);
+	}
+}
+function chunkAt(at) {
+	if (typeof at !== "number" || !Number.isFinite(at)) return void 0;
+	const now = CHUNK_CLOCK();
+	return Math.min(now, Math.max(now - 6e4, at));
+}
+const CHUNK_FLAGS = 0;
+const CHUNK_AGE_US = 1;
+const CHUNK_BITRATE = 2;
+const CHUNK_GOP = 3;
+const CHUNK_REQUEST = 4;
+const CHUNK_STRUCT_BYTES = 32;
+const KWCAM_CHUNK_KEY = 1;
+const KWCAM_REQ_KEY = 1;
+var CameraHost = class {
+	enabled;
+	probed = false;
+	format = null;
+	stats = {
+		starts: 0,
+		stops: 0,
+		frames: 0,
+		blackFrames: 0
+	};
+	#source;
+	#store;
+	#memory;
+	#log;
+	#offered = [];
+	#chunks = null;
+	#chunkTotals = null;
+	#warned = /* @__PURE__ */ new Set();
+	constructor(opts) {
+		this.enabled = !!opts.enabled;
+		this.#source = typeof opts.enabled === "object" ? opts.enabled : {};
+		this.#store = opts.store;
+		this.#memory = opts.memory;
+		this.#log = opts.log ?? (() => {});
+	}
+	get streaming() {
+		return this.format !== null;
+	}
+	get offered() {
+		return this.#offered;
+	}
+	#once(key, msg) {
+		if (this.#warned.has(key)) return;
+		this.#warned.add(key);
+		this.#log(msg);
+	}
+	#endChunks() {
+		const c = this.#chunks;
+		this.#chunks = null;
+		if (!c) return;
+		const n = c instanceof CameraChunkQueue ? c.gate.counts : c.counts();
+		const t = this.#chunkTotals ??= {
+			pushed: 0,
+			keys: 0,
+			delivered: 0,
+			dropped: 0,
+			tooLarge: 0
+		};
+		for (const k of Object.keys(t)) t[k] += n[k];
+		if (c instanceof CameraChunkQueue) c.clear();
+	}
+	#notify(format) {
+		this.#endChunks();
+		this.format = format;
+		this.#store?.stop();
+		const src = this.#source;
+		let sink;
+		if (format && cameraCompressed(format.pixelFormat)) {
+			if (src.chunkReader) {
+				try {
+					src.onStream?.({ ...format });
+				} catch (e) {
+					this.#log(`[camera] onStream failed: ${e}`);
+				}
+				this.#chunks = src.chunkReader();
+				return;
+			}
+			const q = new CameraChunkQueue(format.bytes, () => {
+				try {
+					src.keyFrame?.();
+				} catch (e) {
+					this.#log(`[camera] keyFrame failed: ${e}`);
+				}
+			});
+			this.#chunks = q;
+			sink = { push: (data, key, at) => this.#chunks === q && data instanceof Uint8Array ? q.push(data, !!key, chunkAt(at)) : false };
+		}
+		try {
+			src.onStream?.(format && { ...format }, sink);
+		} catch (e) {
+			this.#log(`[camera] onStream failed: ${e}`);
+		}
+	}
+	restoreMismatch(s) {
+		const have = this.#sourceCodecs();
+		const lack = (s?.compressed ?? []).filter((c) => !have.includes(c));
+		return lack.length ? `the snapshot's camera offers ${lack.join(", ")}, which this camera does not make` : null;
+	}
+	#sourceCodecs() {
+		return cameraSourceCodecs(this.#source);
+	}
+	chunkCounts() {
+		const t = this.#chunkTotals, c = this.#chunks;
+		if (!c) return t ? { ...t } : void 0;
+		const out = { ...c instanceof CameraChunkQueue ? c.gate.counts : c.counts() };
+		if (t) for (const k of Object.keys(out)) out[k] += t[k];
+		return out;
+	}
+	close() {
+		if (this.format) this.#notify(null);
+	}
+	saveState() {
+		return {
+			format: this.format && { ...this.format },
+			...this.#offered.length ? { compressed: [...this.#offered] } : {}
+		};
+	}
+	restoreState(s) {
+		this.probed = true;
+		this.format = null;
+		this.#offered = CAMERA_CODECS.filter((c) => s.compressed?.includes(c));
+		if (s.format) {
+			this.stats.starts++;
+			this.#notify({ ...s.format });
+		}
+	}
+	imports() {
+		return {
+			wasm_driver_camera_init: () => {
+				this.probed = true;
+				if (!this.enabled) return -BigInt(ENODEV$3);
+				this.#offered = this.#sourceCodecs();
+				return BigInt(cameraInitBits(this.#offered));
+			},
+			wasm_driver_camera_stream: (fourcc, width, height, num, den, bitrate, gop) => {
+				if (!fourcc) {
+					if (!this.format) return;
+					this.stats.stops++;
+					this.#notify(null);
+					return;
+				}
+				const pf = cameraPixelFormat(fourcc >>> 0);
+				if (!pf || !width || !height || !num || !den || cameraCompressed(pf) && !this.#offered.includes(pf)) {
+					this.#log(`[camera] unexpected stream: fourcc 0x${(fourcc >>> 0).toString(16)}, ${width}x${height}, ${num}/${den} s`);
+					return;
+				}
+				this.stats.starts++;
+				const f = {
+					pixelFormat: pf,
+					width,
+					height,
+					fps: den / num,
+					bytes: cameraFrameBytes(pf, width, height)
+				};
+				if (cameraCompressed(pf)) {
+					f.bitrate = (bitrate ?? 0) >>> 0 || Math.max(5e4, Math.round(width * height * f.fps / 10));
+					f.keyInterval = (gop ?? 0) >>> 0 || Math.max(1, Math.round(f.fps));
+				}
+				this.#notify(f);
+			},
+			wasm_driver_camera_frame: (buf, bytes, idp, chunkp) => {
+				const f = this.format, n = Number(bytes);
+				if (f && cameraCompressed(f.pixelFormat)) return this.#chunk(f, Number(buf), n, chunkp === void 0 ? 0 : Number(chunkp));
+				this.stats.frames++;
+				if (!f || n !== f.bytes || !this.#source.read) {
+					this.stats.blackFrames++;
+					return 0n;
+				}
+				const addr = Number(buf), mem = this.#memory().buffer;
+				if (addr + n > mem.byteLength) return 0n;
+				let ok = false;
+				const out = new Uint8Array(mem, addr, n);
+				try {
+					ok = !!this.#source.read(out, f);
+				} catch (e) {
+					this.#log(`[camera] read failed: ${e}`);
+				}
+				if (!ok) {
+					this.stats.blackFrames++;
+					return 0n;
+				}
+				try {
+					const src = this.#source;
+					const id = this.#store ? this.#store.add(out, f, src.lastFrame ? () => src.lastFrame() : void 0) : src.frameId?.() ?? null;
+					const at = idp === void 0 ? 0 : Number(idp);
+					if (id && at > 0 && at + 16 <= mem.byteLength) new Uint8Array(mem, at, 16).set(id);
+				} catch (e) {
+					this.#log(`[camera] frame id: ${e}`);
+				}
+				return bytes;
+			}
+		};
+	}
+	#chunk(f, addr, n, cp) {
+		const mem = this.#memory().buffer;
+		const st = cp > 0 && cp % 4 === 0 && cp + CHUNK_STRUCT_BYTES <= mem.byteLength ? new Uint32Array(mem, cp, 8) : null;
+		if (!st) {
+			this.#once("struct", "[camera] a compressed stream's frame import has no chunk record: none given");
+			return 0n;
+		}
+		const src = this.#source;
+		const bitrate = st[CHUNK_BITRATE], gop = st[CHUNK_GOP];
+		if (bitrate && bitrate !== f.bitrate || gop && gop !== f.keyInterval) {
+			if (bitrate) f.bitrate = bitrate;
+			if (gop) f.keyInterval = gop;
+			try {
+				src.onControls?.({ ...f });
+			} catch (e) {
+				this.#log(`[camera] onControls failed: ${e}`);
+			}
+		}
+		if (st[CHUNK_REQUEST] & KWCAM_REQ_KEY) try {
+			src.keyFrame?.();
+		} catch (e) {
+			this.#log(`[camera] keyFrame failed: ${e}`);
+		}
+		const c = this.#chunks;
+		if (!c || n !== f.bytes || addr <= 0 || addr + n > mem.byteLength) return 0n;
+		const r = c.read(new Uint8Array(mem, addr, n));
+		if (!r) return 0n;
+		this.stats.frames++;
+		st[CHUNK_FLAGS] = r.key ? KWCAM_CHUNK_KEY : 0;
+		st[CHUNK_AGE_US] = Math.min(4294967295, Math.max(0, Math.round(r.ageMs * 1e3)));
+		return BigInt(r.bytes);
+	}
+	statsNow() {
+		const chunks = this.chunkCounts();
+		return {
+			...this.stats,
+			...chunks ? { chunks } : {}
+		};
+	}
+};
+const MIDDLE = 0;
+const NEW = 4;
+const SLOT_GEN = 4;
+const SLOT_BYTES = 8;
+const SLOT_ID = 16;
+const HEADER_BYTES = 128;
+const CAMERA_MAX_FRAME_BYTES = 1843200;
+function createCameraFrames(maxBytes = CAMERA_MAX_FRAME_BYTES) {
+	const b = new SharedArrayBuffer(HEADER_BYTES + 3 * maxBytes);
+	const ctrl = new Int32Array(b, 0, 32);
+	ctrl[MIDDLE] = 1;
+	ctrl[SLOT_GEN] = ctrl[5] = ctrl[6] = -1;
+	return b;
+}
+function slotsOf(buffer) {
+	const max = Math.floor((buffer.byteLength - HEADER_BYTES) / 3);
+	if (max <= 0) throw new RangeError(`invalid camera frame buffer byteLength ${buffer.byteLength}`);
+	return {
+		ctrl: new Int32Array(buffer, 0, 32),
+		max
+	};
+}
+var CameraFramesWriter = class {
+	#buf;
+	#ctrl;
+	max;
+	#back = 2;
+	constructor(buffer) {
+		this.#buf = buffer;
+		const s = slotsOf(buffer);
+		this.#ctrl = s.ctrl;
+		this.max = s.max;
+	}
+	slot(bytes) {
+		return new Uint8Array(this.#buf, HEADER_BYTES + this.#back * this.max, Math.min(bytes, this.max));
+	}
+	publish(gen, bytes, id) {
+		Atomics.store(this.#ctrl, SLOT_GEN + this.#back, gen | 0);
+		Atomics.store(this.#ctrl, SLOT_BYTES + this.#back, bytes | 0);
+		const dv = id && id.length === 16 ? new DataView(id.buffer, id.byteOffset, 16) : null;
+		for (let i = 0; i < 4; i++) Atomics.store(this.#ctrl, SLOT_ID + 4 * this.#back + i, dv ? dv.getInt32(4 * i, true) : 0);
+		this.#back = Atomics.exchange(this.#ctrl, MIDDLE, this.#back | NEW) & 3;
+	}
+};
+var CameraFramesReader = class {
+	#buf;
+	#ctrl;
+	#max;
+	#front = 0;
+	constructor(buffer) {
+		this.#buf = buffer;
+		const s = slotsOf(buffer);
+		this.#ctrl = s.ctrl;
+		this.#max = s.max;
+	}
+	read(out, gen) {
+		if (Atomics.load(this.#ctrl, MIDDLE) & NEW) this.#front = Atomics.exchange(this.#ctrl, MIDDLE, this.#front) & 3;
+		const f = this.#front;
+		if (Atomics.load(this.#ctrl, SLOT_GEN + f) !== (gen | 0) || Atomics.load(this.#ctrl, SLOT_BYTES + f) !== out.length) return false;
+		out.set(new Uint8Array(this.#buf, HEADER_BYTES + f * this.#max, out.length));
+		return true;
+	}
+	id() {
+		const f = this.#front, id = /* @__PURE__ */ new Uint8Array(16), dv = new DataView(id.buffer);
+		let any = 0;
+		for (let i = 0; i < 4; i++) {
+			const w = Atomics.load(this.#ctrl, SLOT_ID + 4 * f + i);
+			dv.setInt32(4 * i, w, true);
+			any |= w;
+		}
+		return any ? id : null;
+	}
+};
+const STORE_KEEP = 16;
+const STORE_MAX_BYTES = 32 << 20;
+const hex$4 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+var CameraFrameStore = class {
+	#armed = false;
+	#frames = /* @__PURE__ */ new Map();
+	#bytes = 0;
+	#withFrame = null;
+	#stats = {
+		ids: 0,
+		kept: 0,
+		keptBytes: 0,
+		framesHeld: 0,
+		taken: 0,
+		takenFrames: 0,
+		missed: 0,
+		copyMs: 0
+	};
+	#random;
+	constructor(opts = {}) {
+		this.#random = opts.random ?? ((out) => globalThis.crypto.getRandomValues(out));
+	}
+	stats() {
+		return {
+			...this.#stats,
+			kept: this.#frames.size,
+			keptBytes: this.#bytes,
+			framesHeld: this.#withFrame ? 1 : 0
+		};
+	}
+	add(pixels, format, frame) {
+		if (format.pixelFormat !== "NV12" || pixels.length !== format.bytes) return null;
+		const id = /* @__PURE__ */ new Uint8Array(16);
+		this.#random(id);
+		this.#stats.ids++;
+		if (!this.#armed) return id;
+		const t = performance.now();
+		const e = {
+			data: pixels.slice(),
+			format: { ...format },
+			frame: null
+		};
+		this.#stats.copyMs += performance.now() - t;
+		try {
+			const vf = frame?.();
+			if (vf && true) {
+				e.frame = vf.clone();
+				this.#dropFrame();
+				this.#withFrame = e;
+			}
+		} catch {}
+		this.#frames.set(hex$4(id), e);
+		this.#bytes += e.data.length;
+		for (const [k, old] of this.#frames) {
+			if (this.#frames.size <= STORE_KEEP && this.#bytes <= STORE_MAX_BYTES) break;
+			this.#forget(k, old);
+		}
+		return id;
+	}
+	take(id, width, height) {
+		const miss = (why) => {
+			this.#stats.missed++;
+			return why;
+		};
+		if (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id)) return miss("a bad id");
+		const e = this.#frames.get(id);
+		if (!e) {
+			if (this.#armed) return miss("gone");
+			this.#armed = true;
+			return miss("not kept yet");
+		}
+		if (e.format.width !== width || e.format.height !== height) return miss("size");
+		this.#stats.taken++;
+		if (e.frame) this.#stats.takenFrames++;
+		return e;
+	}
+	#forget(k, e) {
+		this.#frames.delete(k);
+		this.#bytes -= e.data.length;
+		if (this.#withFrame === e) this.#dropFrame();
+	}
+	#dropFrame() {
+		const e = this.#withFrame;
+		this.#withFrame = null;
+		if (!e?.frame) return;
+		try {
+			e.frame.close();
+		} catch {}
+		e.frame = null;
+	}
+	stop() {
+		this.#dropFrame();
+		this.#frames.clear();
+		this.#bytes = 0;
+		this.#armed = false;
+	}
+};
+const PATTERN_CATCH_UP = 8;
+function patternSource(onFrame, opts = {}) {
+	let n = 0;
+	const si = opts.setInterval ?? ((fn, ms) => setInterval(fn, ms));
+	const ci = opts.clearInterval ?? ((t) => clearInterval(t));
+	let timer, enc = null, chunkN = opts.start ?? 0;
+	const now = opts.now ?? (() => performance.now());
+	const stop = () => {
+		if (timer !== void 0) ci(timer);
+		timer = void 0;
+		enc = null;
+	};
+	const src = { read(out, f) {
+		if (cameraCompressed(f.pixelFormat)) return false;
+		testPattern(f.pixelFormat, f.width, f.height, n, out);
+		onFrame?.(n, out, f);
+		n++;
+		return true;
+	} };
+	if (!opts.h264) return src;
+	return {
+		...src,
+		compressed: ["H264"],
+		onStream(f, sink) {
+			stop();
+			if (!f || !sink || f.pixelFormat !== "H264") return;
+			const fmt = { ...f };
+			const e = enc = new H264Pattern({
+				width: f.width,
+				height: f.height,
+				fps: f.fps,
+				keyInterval: f.keyInterval
+			});
+			const iv = 1e3 / f.fps, t0 = now(), toChunkClock = CHUNK_CLOCK() - t0;
+			let made = 0;
+			const tick = () => {
+				if (enc !== e) return;
+				const due = Math.floor((now() - t0) / iv) + 1;
+				if (due - made > PATTERN_CATCH_UP) made = due - PATTERN_CATCH_UP;
+				for (; made < due && enc === e; made++) {
+					const k = chunkN++;
+					const { data, key } = e.frame(k);
+					const taken = sink.push(data, key, t0 + made * iv + toChunkClock);
+					opts.onChunk?.(k, data, key, taken, fmt);
+				}
+			};
+			tick();
+			timer = si(tick, iv / 2);
+		},
+		keyFrame() {
+			enc?.keyFrame();
+		},
+		onControls(f) {
+			if (enc && f.keyInterval) enc.keyInterval = f.keyInterval;
+		}
+	};
+}
 const OUTPUT_BACKLOG = 1 << 20;
 var ConsoleOutput = class {
 	#listeners = /* @__PURE__ */ new Set();
@@ -1493,6 +3150,3051 @@ function inlineShm(dev) {
 	dev.onDetach = (id) => client.detached(id);
 	return client;
 }
+const IRQ_SERIAL = 12;
+const SERIAL_MAX_PORTS = 4;
+const SERIAL_EV_SIGNALS = 2048;
+const SERIAL_EV_HANGUP = 4096;
+const SERIAL_EV_BREAK = 65536;
+const SERIAL_EV_FRAMING = 1 << 17;
+const SERIAL_EV_PARITY = 1 << 18;
+const SERIAL_EV_OVERRUN = 1 << 19;
+const SERIAL_TX_WINDOW = 4096;
+const WRITE_CHUNK = 16384;
+const READ_ERROR_BITS = {
+	BreakError: SERIAL_EV_BREAK,
+	FramingError: SERIAL_EV_FRAMING,
+	ParityError: SERIAL_EV_PARITY,
+	BufferOverrunError: SERIAL_EV_OVERRUN,
+	BufferOverflowError: SERIAL_EV_OVERRUN
+};
+function decodeSerialConfig(baud, cfg, prev) {
+	const bits = cfg & 15;
+	const par = cfg >> 5 & 3;
+	return {
+		baudRate: baud > 0 ? baud : prev?.baudRate ?? 9600,
+		dataBits: bits >= 5 && bits <= 8 ? bits : 8,
+		stopBits: cfg & 16 ? 2 : 1,
+		parity: par === 1 ? "odd" : par === 2 ? "even" : "none",
+		flowControl: cfg & 128 ? "hardware" : "none"
+	};
+}
+function encodeSerialConfig(c) {
+	return c.dataBits & 15 | (c.stopBits === 2 ? 16 : 0) | (c.parity === "odd" ? 1 : c.parity === "even" ? 2 : 0) << 5 | (c.flowControl === "hardware" ? 128 : 0);
+}
+function sameConfig(a, b) {
+	return !!a && a.baudRate === b.baudRate && a.dataBits === b.dataBits && a.stopBits === b.stopBits && a.parity === b.parity && a.flowControl === b.flowControl;
+}
+function signalsOf(bits) {
+	return {
+		dataTerminalReady: !!(bits & 1),
+		requestToSend: !!(bits & 2),
+		break: !!(bits & 4)
+	};
+}
+function levelBits(s) {
+	return (s.clearToSend ? 1 : 0) | (s.dataSetReady ? 2 : 0) | (s.dataCarrierDetect ? 4 : 0) | (s.ringIndicator ? 8 : 0);
+}
+var SerialDevice = class {
+	enabled;
+	ports;
+	probed = false;
+	send;
+	stats = {
+		txBytes: 0,
+		rxBytes: 0,
+		shortWrites: 0
+	};
+	#p = [];
+	#memory;
+	#raise;
+	constructor(opts) {
+		const n = Math.max(0, Math.min(4, Math.floor(opts.ports ?? 0)));
+		this.enabled = n > 0;
+		this.ports = n;
+		this.#memory = opts.memory;
+		this.#raise = opts.raise;
+		this.send = opts.send ?? (() => {});
+		this.#grow(n);
+	}
+	#grow(n) {
+		while (this.#p.length < n) this.#p.push({
+			attached: false,
+			open: false,
+			gen: 0,
+			hung: false,
+			rx: [],
+			rxOff: 0,
+			txOut: 0,
+			txShort: false,
+			levels: 0,
+			events: 0
+		});
+	}
+	#wanted = [];
+	#port(port) {
+		return port >>> 0 < this.ports ? this.#p[port >>> 0] : void 0;
+	}
+	rxPending(port) {
+		const p = this.#p[port];
+		if (!p) return 0;
+		return p.rx.reduce((n, c) => n + c.length, 0) - p.rxOff;
+	}
+	receive(m) {
+		const p = this.#port(m.port);
+		if (!p) return;
+		switch (m.op) {
+			case "attached":
+				p.attached = m.on;
+				break;
+			case "levels": {
+				const changed = p.levels !== m.levels;
+				p.levels = m.levels;
+				if (changed && p.open && !p.hung) {
+					p.events |= SERIAL_EV_SIGNALS;
+					this.#raise();
+				}
+				break;
+			}
+			case "rx":
+				if (m.gen !== p.gen || !p.open || p.hung || !m.data.length) break;
+				p.rx.push(m.data);
+				p.events |= 256;
+				this.#raise();
+				break;
+			case "written":
+				if (m.gen !== p.gen || !p.open || p.hung) break;
+				p.txOut = Math.max(0, p.txOut - m.n);
+				if (p.txShort && p.txOut <= 2048) {
+					p.txShort = false;
+					p.events |= 512;
+					this.#raise();
+				}
+				break;
+			case "event":
+				if (m.gen !== p.gen || !p.open || p.hung) break;
+				if (m.bits & 4096) this.#hangup(p);
+				p.events |= m.bits;
+				this.#raise();
+		}
+	}
+	#hangup(p) {
+		p.hung = true;
+		p.txOut = 0;
+		if (p.txShort) {
+			p.txShort = false;
+			p.events |= 512;
+		}
+		this.#dropRx(p);
+	}
+	#dropRx(p) {
+		p.rx = [];
+		p.rxOff = 0;
+	}
+	imports() {
+		const u8 = () => new Uint8Array(this.#memory().buffer);
+		return {
+			wasm_driver_serial_init: () => {
+				this.probed = true;
+				if (!this.enabled) return -19;
+				this.send({
+					op: "init",
+					ports: this.ports
+				});
+				return this.ports;
+			},
+			wasm_driver_serial_open: (port) => {
+				const p = this.#port(port);
+				if (p && !p.attached) {
+					const now = Date.now();
+					if (now - (this.#wanted[port] ?? 0) >= 1e3) {
+						this.#wanted[port] = now;
+						this.send({
+							op: "wanted",
+							port
+						});
+					}
+				}
+				if (!p || !p.attached) return -19;
+				p.open = true;
+				p.gen++;
+				p.hung = false;
+				this.#dropRx(p);
+				p.txOut = 0;
+				p.txShort = false;
+				p.events = 0;
+				this.send({
+					op: "open",
+					port: port >>> 0,
+					gen: p.gen
+				});
+				return 0;
+			},
+			wasm_driver_serial_close: (port) => {
+				const p = this.#port(port);
+				if (!p) return;
+				const was = p.open;
+				p.open = false;
+				p.hung = false;
+				this.#dropRx(p);
+				p.txOut = 0;
+				p.txShort = false;
+				p.events = 0;
+				if (was) this.send({
+					op: "close",
+					port: port >>> 0
+				});
+			},
+			wasm_driver_serial_config: (port, baud, cfg) => {
+				if (!this.#port(port)) return;
+				this.send({
+					op: "config",
+					port: port >>> 0,
+					baud: baud >>> 0,
+					cfg: cfg >>> 0
+				});
+			},
+			wasm_driver_serial_write: (port, buf, len) => {
+				const p = this.#port(port);
+				const want = Math.max(0, len | 0);
+				if (!p || !want) return 0;
+				if (!p.open || p.hung) return want;
+				const n = Math.min(want, SERIAL_TX_WINDOW - p.txOut);
+				if (n < want) {
+					p.txShort = true;
+					this.stats.shortWrites++;
+				}
+				if (n <= 0) return 0;
+				const at = Number(buf);
+				const data = u8().slice(at, at + n);
+				p.txOut += n;
+				this.stats.txBytes += n;
+				this.send({
+					op: "write",
+					port: port >>> 0,
+					data
+				});
+				return n;
+			},
+			wasm_driver_serial_read: (port, buf, max) => {
+				const p = this.#port(port);
+				const room = Math.max(0, max | 0);
+				if (!p || !room || !p.rx.length) return 0;
+				const mem = u8();
+				let at = Number(buf), n = 0;
+				while (n < room && p.rx.length) {
+					const c = p.rx[0];
+					const take = Math.min(room - n, c.length - p.rxOff);
+					mem.set(c.subarray(p.rxOff, p.rxOff + take), at);
+					at += take;
+					n += take;
+					p.rxOff += take;
+					if (p.rxOff >= c.length) {
+						p.rx.shift();
+						p.rxOff = 0;
+					}
+				}
+				if (n) {
+					this.stats.rxBytes += n;
+					this.send({
+						op: "consumed",
+						port: port >>> 0,
+						n
+					});
+				}
+				return n;
+			},
+			wasm_driver_serial_set_signals: (port, signals) => {
+				if (!this.#port(port)) return;
+				this.send({
+					op: "signals",
+					port: port >>> 0,
+					signals: signals & 7
+				});
+			},
+			wasm_driver_serial_status: (port) => {
+				const p = this.#port(port);
+				if (!p) return 0;
+				const empty = !p.open || p.hung || p.txOut === 0;
+				const s = p.levels | (p.attached ? 16 : 0) | (empty ? 32 : 0) | p.events;
+				p.events = 0;
+				return s;
+			}
+		};
+	}
+	saveState() {
+		return {
+			ports: this.ports,
+			open: this.#p.map((p, i) => p.open ? i : -1).filter((i) => i >= 0)
+		};
+	}
+	restoreState(s) {
+		this.probed = true;
+		this.ports = Math.max(1, Math.min(4, s.ports | 0));
+		this.#grow(this.ports);
+		this.send({
+			op: "init",
+			ports: this.ports
+		});
+		let raise = false;
+		for (const i of s.open) {
+			const p = this.#p[i];
+			if (!p) continue;
+			p.open = true;
+			p.gen++;
+			this.#hangup(p);
+			p.events |= SERIAL_EV_HANGUP;
+			raise = true;
+		}
+		if (raise) this.#raise();
+	}
+};
+const NO_INPUTS = {
+	clearToSend: false,
+	dataSetReady: false,
+	dataCarrierDetect: false,
+	ringIndicator: false
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function errText$2(e) {
+	const name = e?.name;
+	const msg = e?.message ?? String(e);
+	return name && name !== "Error" && !msg.includes(name) ? `${name}: ${msg}` : msg;
+}
+var SerialHost = class {
+	ports;
+	#probed = false;
+	#kernelPorts = 0;
+	#send;
+	#log;
+	#slots = [];
+	#listeners = /* @__PURE__ */ new Set();
+	#changed = /* @__PURE__ */ new Set();
+	#wantedListeners = /* @__PURE__ */ new Set();
+	#out = [];
+	#closed = false;
+	constructor(opts) {
+		this.ports = Math.max(1, Math.min(4, Math.floor(opts.ports)));
+		this.#send = opts.send;
+		this.#log = opts.log ?? ((m) => console.error(m));
+		for (let i = 0; i < this.ports; i++) this.#slots.push({
+			backend: void 0,
+			phys: void 0,
+			unlisten: void 0,
+			gen: 0,
+			hung: false,
+			config: void 0,
+			physConfig: void 0,
+			configSeq: 0,
+			physSeq: 0,
+			signals: 0,
+			applied: void 0,
+			inputs: { ...NO_INPUTS },
+			phase: "closed",
+			ops: [],
+			pumping: false,
+			current: void 0,
+			openAt: 0,
+			configAt: 0,
+			reader: 0,
+			rxInFlight: 0,
+			rxWake: void 0,
+			poll: void 0,
+			polling: false,
+			error: void 0,
+			bytesIn: 0,
+			bytesOut: 0,
+			opens: 0,
+			closing: void 0
+		});
+	}
+	get probed() {
+		return this.#probed;
+	}
+	get stats() {
+		const s = this.#slots;
+		return {
+			ports: this.#kernelPorts,
+			probed: this.#probed,
+			attached: s.filter((x) => x.backend).length,
+			bytesIn: s.reduce((n, x) => n + x.bytesIn, 0),
+			bytesOut: s.reduce((n, x) => n + x.bytesOut, 0)
+		};
+	}
+	#up(m) {
+		if (this.#closed) return;
+		if (this.#out.push(m) === 1) queueMicrotask(() => this.#flush());
+	}
+	#flush() {
+		const ops = this.#out;
+		this.#out = [];
+		if (ops.length && !this.#closed) this.#send(ops);
+	}
+	#emit(slot) {
+		if (this.#changed.has(slot)) return;
+		this.#changed.add(slot);
+		if (this.#changed.size === 1) queueMicrotask(() => {
+			const slots = [...this.#changed];
+			this.#changed.clear();
+			for (const i of slots) {
+				const st = this.state(i);
+				for (const l of this.#listeners) try {
+					l(st);
+				} catch {}
+			}
+		});
+	}
+	onChange(listener) {
+		this.#listeners.add(listener);
+		return () => this.#listeners.delete(listener);
+	}
+	onWanted(listener) {
+		this.#wantedListeners.add(listener);
+		return () => this.#wantedListeners.delete(listener);
+	}
+	state(slot) {
+		const s = this.#slots[slot];
+		if (!s) throw new RangeError(`serial: no slot ${slot} (the guest has ${this.ports})`);
+		return {
+			slot,
+			device: `/dev/ttyACM${slot}`,
+			attached: !!s.backend,
+			info: s.backend?.info,
+			guestOpen: s.gen > 0,
+			hungUp: s.gen > 0 && s.hung,
+			phase: s.phase,
+			config: s.physConfig ?? s.config,
+			signals: signalsOf(s.signals),
+			inputs: { ...s.inputs },
+			error: s.error,
+			bytesIn: s.bytesIn,
+			bytesOut: s.bytesOut,
+			opens: s.opens
+		};
+	}
+	get states() {
+		return this.#slots.map((_, i) => this.state(i));
+	}
+	slotOf(backend) {
+		return this.#slots.findIndex((s) => s.backend === backend);
+	}
+	backend(slot) {
+		return this.#slots[slot]?.backend;
+	}
+	attach(backend, slot) {
+		if (this.#closed) throw new Error("serial: the machine has ended");
+		if (this.slotOf(backend) >= 0) throw new Error(`serial: this backend is attached to /dev/ttyACM${this.slotOf(backend)} already`);
+		const i = slot ?? this.#slots.findIndex((s) => !s.backend);
+		const s = this.#slots[i];
+		if (i < 0 || !s) throw new Error(slot === void 0 ? `serial: every port is taken (the guest has ${this.ports})` : `serial: no slot ${slot} (the guest has ${this.ports})`);
+		if (s.backend) throw new Error(`serial: /dev/ttyACM${i} has a backend attached`);
+		s.backend = backend;
+		s.error = void 0;
+		s.inputs = { ...NO_INPUTS };
+		s.bytesIn = s.bytesOut = 0;
+		s.unlisten = backend.listen?.(() => this.#lost(i, backend));
+		this.#up({
+			op: "attached",
+			port: i,
+			on: true
+		});
+		this.#up({
+			op: "levels",
+			port: i,
+			levels: 0
+		});
+		this.#emit(i);
+		return i;
+	}
+	async detach(slot) {
+		const s = this.#slots[slot];
+		if (!s?.backend) return;
+		const b = s.backend;
+		this.#hangup(slot, "detached");
+		this.#unplug(slot);
+		await this.#idle(slot, b);
+	}
+	async #idle(slot, b) {
+		const s = this.#slots[slot];
+		for (let i = 0; i < 400 && (s.pumping || s.phase !== "closed") && (s.backend === b || s.backend === void 0); i++) await sleep(5);
+	}
+	#unplug(slot) {
+		const s = this.#slots[slot];
+		s.unlisten?.();
+		s.unlisten = void 0;
+		s.backend = void 0;
+		this.#up({
+			op: "attached",
+			port: slot,
+			on: false
+		});
+		this.#emit(slot);
+	}
+	#lost(slot, b) {
+		const s = this.#slots[slot];
+		if (!s || s.backend !== b) return;
+		this.#log(`[serial] /dev/ttyACM${slot}: the device is gone`);
+		s.error = "the device is gone";
+		this.#hangup(slot, "lost");
+		this.#unplug(slot);
+	}
+	#hangup(slot, why) {
+		const s = this.#slots[slot];
+		if (s.gen && !s.hung) {
+			s.hung = true;
+			this.#up({
+				op: "event",
+				port: slot,
+				gen: s.gen,
+				bits: SERIAL_EV_HANGUP
+			});
+			if (why !== "detached" && why !== "lost") this.#log(`[serial] /dev/ttyACM${slot}: hung up (${why})`);
+		}
+		this.#stopPoll(s);
+		s.ops = s.ops.filter((o) => o.k !== "write" && o.k !== "open" && o.k !== "config" && o.k !== "signals");
+		s.ops.unshift({ k: "halt" });
+		this.#breakStuckWrite(s);
+		this.#pump(slot);
+		this.#emit(slot);
+	}
+	#breakStuckWrite(s) {
+		if (s.current?.k === "write" && s.phys && !s.closing) {
+			s.reader++;
+			s.closing = s.phys.close().catch(() => {});
+		}
+	}
+	receive(m) {
+		if (this.#closed) return;
+		if (m.op === "init") {
+			this.#probed = true;
+			this.#kernelPorts = m.ports;
+			for (let i = 0; i < this.ports; i++) {
+				const s = this.#slots[i];
+				this.#up({
+					op: "attached",
+					port: i,
+					on: !!s.backend
+				});
+				this.#up({
+					op: "levels",
+					port: i,
+					levels: levelBits(s.inputs)
+				});
+			}
+			return;
+		}
+		const slot = m.port;
+		const s = this.#slots[slot];
+		if (!s) return;
+		if (m.op === "wanted") {
+			if (!s.backend) for (const l of this.#wantedListeners) try {
+				l(slot);
+			} catch {}
+			return;
+		}
+		switch (m.op) {
+			case "open":
+				s.gen = m.gen;
+				s.hung = false;
+				s.rxInFlight = 0;
+				s.error = void 0;
+				s.openAt = s.configAt = performance.now();
+				if (!s.backend) {
+					s.hung = true;
+					this.#up({
+						op: "event",
+						port: slot,
+						gen: m.gen,
+						bits: SERIAL_EV_HANGUP
+					});
+					break;
+				}
+				s.ops.push({ k: "open" });
+				this.#pump(slot);
+				break;
+			case "close":
+				s.gen = 0;
+				s.hung = false;
+				s.rxInFlight = 0;
+				s.rxWake?.();
+				this.#stopPoll(s);
+				s.ops = s.ops.filter((o) => o.k !== "write");
+				s.ops.push({ k: "close" });
+				this.#breakStuckWrite(s);
+				this.#pump(slot);
+				break;
+			case "config":
+				s.config = decodeSerialConfig(m.baud, m.cfg, s.config);
+				s.configAt = performance.now();
+				s.configSeq++;
+				if (s.gen && !s.hung) {
+					s.ops.push({
+						k: "config",
+						config: s.config,
+						seq: s.configSeq
+					});
+					this.#pump(slot);
+				}
+				break;
+			case "signals":
+				s.signals = m.signals;
+				if (s.gen && !s.hung || s.phase === "open" || s.ops.length) {
+					s.ops.push({
+						k: "signals",
+						bits: m.signals
+					});
+					this.#pump(slot);
+				}
+				break;
+			case "write":
+				if (!s.gen || s.hung || !s.backend) {
+					this.#up({
+						op: "written",
+						port: slot,
+						gen: s.gen,
+						n: m.data.length
+					});
+					break;
+				}
+				s.ops.push({
+					k: "write",
+					data: m.data,
+					gen: s.gen
+				});
+				this.#pump(slot);
+				break;
+			case "consumed":
+				s.rxInFlight = Math.max(0, s.rxInFlight - m.n);
+				if (s.rxInFlight < 65536) {
+					const w = s.rxWake;
+					s.rxWake = void 0;
+					w?.();
+				}
+		}
+		this.#emit(slot);
+	}
+	#pump(slot) {
+		const s = this.#slots[slot];
+		if (s.pumping) return;
+		s.pumping = true;
+		(async () => {
+			try {
+				while (s.ops.length && !this.#closed) {
+					const op = s.ops.shift();
+					s.current = op;
+					try {
+						await this.#run(slot, op);
+					} catch (e) {
+						this.#log(`[serial] /dev/ttyACM${slot}: ${op.k}: ${errText$2(e)}`);
+					}
+					s.current = void 0;
+					this.#emit(slot);
+				}
+			} finally {
+				s.pumping = false;
+				s.current = void 0;
+			}
+		})();
+	}
+	async #run(slot, op) {
+		const s = this.#slots[slot];
+		const b = s.backend;
+		switch (op.k) {
+			case "open": {
+				const gen = s.gen;
+				for (;;) {
+					const now = performance.now();
+					const due = Math.min(s.configAt + 30, s.openAt + 250);
+					if (now >= due) break;
+					await sleep(due - now);
+				}
+				if (s.gen !== gen || s.hung || !b || s.backend !== b) return;
+				await this.#openPhysical(slot, b, gen);
+				return;
+			}
+			case "config":
+				if (op.seq <= s.physSeq) return;
+				if (!b || s.hung || !s.gen || s.phase !== "open" || sameConfig(s.physConfig, op.config)) {
+					s.physSeq = op.seq;
+					return;
+				}
+				await this.#closePhysical(s);
+				if (s.gen && !s.hung && s.backend === b) await this.#openPhysical(slot, b, s.gen, op);
+				return;
+			case "signals":
+				if (!b || s.phase !== "open") return;
+				try {
+					await b.setSignals(signalsOf(op.bits));
+					s.applied = op.bits;
+				} catch (e) {
+					this.#failed(slot, b, "setSignals", e);
+				}
+				return;
+			case "write": {
+				let chunk = op.data, n = op.data.length;
+				if (s.ops[0]?.k === "write") {
+					const parts = [op.data];
+					while (s.ops[0]?.k === "write" && s.ops[0].gen === op.gen && n + s.ops[0].data.length <= WRITE_CHUNK) {
+						const w = s.ops.shift();
+						parts.push(w.data);
+						n += w.data.length;
+					}
+					if (parts.length > 1) {
+						chunk = new Uint8Array(n);
+						let at = 0;
+						for (const p of parts) {
+							chunk.set(p, at);
+							at += p.length;
+						}
+					}
+				}
+				try {
+					if (b && s.phase === "open" && s.gen === op.gen && !s.hung) {
+						await b.write(chunk);
+						s.bytesOut += n;
+					}
+				} catch (e) {
+					if (s.gen === op.gen) this.#failed(slot, b, "write", e);
+				} finally {
+					this.#up({
+						op: "written",
+						port: slot,
+						gen: op.gen,
+						n
+					});
+				}
+				return;
+			}
+			case "close":
+			case "halt":
+				await this.#closePhysical(s);
+				if (op.k === "close") s.applied = void 0;
+				return;
+		}
+	}
+	async #openPhysical(slot, b, gen, reopen) {
+		const s = this.#slots[slot];
+		const config = reopen?.config ?? s.config ?? decodeSerialConfig(9600, 8);
+		s.physSeq = reopen?.seq ?? s.configSeq;
+		s.phase = "opening";
+		s.phys = b;
+		s.closing = void 0;
+		this.#emit(slot);
+		try {
+			s.opens++;
+			await b.open(config);
+		} catch (e) {
+			s.phase = "closed";
+			s.phys = void 0;
+			s.error = `open: ${errText$2(e)}`;
+			this.#log(`[serial] /dev/ttyACM${slot}: cannot open it (${errText$2(e)})`);
+			try {
+				await b.close();
+			} catch {}
+			if (s.gen === gen) this.#hangup(slot, "open failed");
+			return;
+		}
+		s.phase = "open";
+		s.physConfig = config;
+		if (s.gen !== gen || s.hung || s.backend !== b) return;
+		if (reopen && s.applied !== void 0) try {
+			await b.setSignals(signalsOf(s.applied));
+		} catch (e) {
+			this.#failed(slot, b, "setSignals", e);
+			return;
+		}
+		this.#startReader(slot, b, gen);
+		this.#startPoll(slot, b);
+	}
+	async #closePhysical(s) {
+		this.#stopPoll(s);
+		s.reader++;
+		s.rxWake?.();
+		const b = s.phys;
+		if (!b) {
+			s.phase = "closed";
+			s.physConfig = void 0;
+			return;
+		}
+		s.phase = "closing";
+		try {
+			await (s.closing ?? b.close());
+		} catch (e) {
+			this.#log(`[serial] close: ${errText$2(e)}`);
+		}
+		s.closing = void 0;
+		s.phys = void 0;
+		s.phase = "closed";
+		s.physConfig = void 0;
+	}
+	#failed(slot, b, what, e) {
+		const s = this.#slots[slot];
+		if (s.backend !== b) return;
+		s.error = `${what}: ${errText$2(e)}`;
+		if (e?.name === "NetworkError") this.#lost(slot, b);
+		else this.#hangup(slot, s.error);
+	}
+	#startReader(slot, b, gen) {
+		const s = this.#slots[slot];
+		const token = ++s.reader;
+		(async () => {
+			let errors = 0;
+			while (token === s.reader && s.phase === "open" && s.gen === gen && !this.#closed) {
+				if (s.rxInFlight >= 65536) {
+					await new Promise((r) => s.rxWake = r);
+					continue;
+				}
+				let data;
+				try {
+					data = await b.read();
+				} catch (e) {
+					if (token !== s.reader || s.gen !== gen) return;
+					const name = e?.name ?? "";
+					const bits = READ_ERROR_BITS[name];
+					if (bits && ++errors < 1e3) {
+						this.#up({
+							op: "event",
+							port: slot,
+							gen,
+							bits
+						});
+						continue;
+					}
+					s.error = `read: ${errText$2(e)}`;
+					if (name === "NetworkError") this.#lost(slot, b);
+					else this.#hangup(slot, s.error);
+					return;
+				}
+				if (token !== s.reader || s.gen !== gen) return;
+				if (data === null) return;
+				errors = 0;
+				if (!data.length) continue;
+				s.rxInFlight += data.length;
+				s.bytesIn += data.length;
+				this.#up({
+					op: "rx",
+					port: slot,
+					gen,
+					data
+				});
+			}
+		})();
+	}
+	#startPoll(slot, b) {
+		const s = this.#slots[slot];
+		this.#stopPoll(s);
+		const tick = () => {
+			if (s.polling || s.phase !== "open" || s.backend !== b || !s.gen || s.hung) return;
+			s.polling = true;
+			b.getSignals().then((sig) => {
+				s.polling = false;
+				if (s.backend !== b || s.phase !== "open") return;
+				const before = levelBits(s.inputs), now = levelBits(sig);
+				s.inputs = {
+					clearToSend: !!sig.clearToSend,
+					dataSetReady: !!sig.dataSetReady,
+					dataCarrierDetect: !!sig.dataCarrierDetect,
+					ringIndicator: !!sig.ringIndicator
+				};
+				if (before !== now) {
+					this.#up({
+						op: "levels",
+						port: slot,
+						levels: now
+					});
+					this.#emit(slot);
+				}
+			}, () => {
+				s.polling = false;
+			});
+		};
+		s.poll = setInterval(tick, 75);
+		tick();
+	}
+	#stopPoll(s) {
+		if (s.poll !== void 0) clearInterval(s.poll);
+		s.poll = void 0;
+	}
+	polling(slot) {
+		return this.#slots[slot]?.poll !== void 0;
+	}
+	shutdown() {
+		if (this.#closed) return;
+		this.#closed = true;
+		for (const s of this.#slots) {
+			this.#stopPoll(s);
+			s.reader++;
+			s.rxWake?.();
+			s.ops = [];
+			s.gen = 0;
+			s.unlisten?.();
+			s.unlisten = void 0;
+			if (s.phys) s.phys.close().catch(() => {});
+			s.phys = void 0;
+			s.phase = "closed";
+		}
+	}
+};
+function serialPorts(opt) {
+	if (!opt) return 0;
+	const n = opt === true ? 4 : typeof opt === "number" ? opt : opt.ports ?? 4;
+	return Math.max(1, Math.min(4, Math.floor(n) || 4));
+}
+var FakeError$1 = class extends Error {
+	constructor(name, message = name) {
+		super(message);
+		this.name = name;
+	}
+};
+var FakeSerialBackend = class {
+	info;
+	loopback;
+	calls = [];
+	polls = 0;
+	isOpen = false;
+	config;
+	signals = {
+		dataTerminalReady: false,
+		requestToSend: false,
+		break: false
+	};
+	inputs;
+	#rx = [];
+	#errors = [];
+	#reader;
+	#failOpen;
+	#held = false;
+	#heldWrites = [];
+	#lost = /* @__PURE__ */ new Set();
+	#gone = false;
+	constructor(opts = {}) {
+		this.loopback = opts.loopback ?? true;
+		this.info = opts.info ?? { label: "loopback" };
+		this.inputs = {
+			...NO_INPUTS,
+			...opts.inputs
+		};
+	}
+	callsOf(op) {
+		return this.calls.filter((c) => c.op === op);
+	}
+	written() {
+		const w = this.callsOf("write");
+		const out = new Uint8Array(w.reduce((n, c) => n + c.data.length, 0));
+		let at = 0;
+		for (const c of w) {
+			out.set(c.data, at);
+			at += c.data.length;
+		}
+		return out;
+	}
+	feed(data) {
+		const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data.slice();
+		if (!this.isOpen || !bytes.length) return;
+		this.#rx.push(bytes);
+		this.#deliver();
+	}
+	inject(name) {
+		this.#errors.push(name);
+		this.#deliver();
+	}
+	failNextOpen(name = "NetworkError") {
+		this.#failOpen = name;
+	}
+	setInputs(s) {
+		this.inputs = {
+			...this.inputs,
+			...s
+		};
+	}
+	holdWrites() {
+		this.#held = true;
+	}
+	releaseWrites() {
+		this.#held = false;
+		const w = this.#heldWrites;
+		this.#heldWrites = [];
+		for (const r of w) r();
+	}
+	unplug() {
+		this.#gone = true;
+		this.#errors.push("NetworkError");
+		this.#deliver();
+		for (const l of this.#lost) try {
+			l();
+		} catch {}
+	}
+	listen(lost) {
+		this.#lost.add(lost);
+		return () => this.#lost.delete(lost);
+	}
+	#deliver() {
+		const r = this.#reader;
+		if (!r) return;
+		if (this.#errors.length) {
+			this.#reader = void 0;
+			const name = this.#errors.shift();
+			r(new FakeError$1(name, `${name} (injected)`));
+		} else if (this.#rx.length) {
+			this.#reader = void 0;
+			r(this.#rx.shift());
+		}
+	}
+	async open(config) {
+		this.calls.push({
+			at: performance.now(),
+			op: "open",
+			config: { ...config }
+		});
+		if (this.#gone) throw new FakeError$1("NetworkError", "the device is gone");
+		if (this.isOpen) throw new FakeError$1("InvalidStateError", "the port is already open");
+		const fail = this.#failOpen;
+		this.#failOpen = void 0;
+		if (fail) throw new FakeError$1(fail, `${fail} (injected open failure)`);
+		this.isOpen = true;
+		this.config = { ...config };
+		this.#rx = [];
+	}
+	async close() {
+		this.calls.push({
+			at: performance.now(),
+			op: "close"
+		});
+		this.isOpen = false;
+		this.#rx = [];
+		const r = this.#reader;
+		this.#reader = void 0;
+		r?.(null);
+		const w = this.#heldWrites;
+		this.#heldWrites = [];
+		for (const done of w) done();
+	}
+	read() {
+		if (!this.isOpen && !this.#errors.length) return Promise.resolve(null);
+		return new Promise((resolve, reject) => {
+			this.#reader = (v) => v instanceof Error ? reject(v) : resolve(v);
+			this.#deliver();
+		});
+	}
+	async write(data) {
+		if (!this.isOpen) throw new FakeError$1("InvalidStateError", "the port is not open");
+		const copy = data.slice();
+		this.calls.push({
+			at: performance.now(),
+			op: "write",
+			data: copy
+		});
+		if (this.#held) await new Promise((r) => this.#heldWrites.push(r));
+		if (this.loopback && this.isOpen) {
+			this.#rx.push(copy);
+			this.#deliver();
+		}
+	}
+	async setSignals(signals) {
+		if (!this.isOpen) throw new FakeError$1("InvalidStateError", "the port is not open");
+		this.calls.push({
+			at: performance.now(),
+			op: "setSignals",
+			signals: { ...signals }
+		});
+		this.signals = { ...signals };
+	}
+	async getSignals() {
+		this.polls++;
+		if (!this.isOpen) throw new FakeError$1("InvalidStateError", "the port is not open");
+		return { ...this.inputs };
+	}
+};
+const IRQ_BT = 14;
+const BT_TX_WINDOW = 64;
+const BT_RX_WINDOW = 256;
+const BUS_CODE = {
+	virtual: 0,
+	usb: 1,
+	uart: 3,
+	sdio: 6,
+	virtio: 10
+};
+var BluetoothDevice = class {
+	enabled;
+	probed = false;
+	send;
+	stats = {
+		txPackets: 0,
+		rxPackets: 0,
+		refused: 0
+	};
+	#id = 0;
+	#gen = 0;
+	#bus = 0;
+	#lastId = 0;
+	#rx = [];
+	#txOut = 0;
+	#txShort = false;
+	#events = 0;
+	#memory;
+	#raise;
+	constructor(opts) {
+		this.enabled = !!opts.enabled;
+		this.#memory = opts.memory;
+		this.#raise = opts.raise;
+		this.send = opts.send ?? (() => {});
+	}
+	get id() {
+		return this.#id;
+	}
+	get rxPending() {
+		return this.#rx.length;
+	}
+	#nextId() {
+		this.#lastId = this.#lastId >= 65535 ? 1 : this.#lastId + 1;
+		return this.#lastId;
+	}
+	#reset() {
+		this.#rx = [];
+		this.#txOut = 0;
+		this.#txShort = false;
+	}
+	receive(m) {
+		switch (m.op) {
+			case "attach":
+				if (m.gen === this.#gen && this.#id) break;
+				this.#gen = m.gen;
+				this.#id = this.#nextId();
+				this.#bus = m.bus;
+				this.#reset();
+				this.#events |= 4;
+				this.#raise();
+				break;
+			case "detach":
+				if (m.gen !== this.#gen || !this.#id) break;
+				this.#id = 0;
+				this.#reset();
+				this.#events |= 4;
+				this.#raise();
+				break;
+			case "rx":
+				if (m.gen !== this.#gen || !this.#id || m.data.length < 2) break;
+				this.#rx.push(m.data);
+				this.#events |= 1;
+				this.#raise();
+				break;
+			case "sent":
+				if (m.gen !== this.#gen || !this.#id) break;
+				this.#txOut = Math.max(0, this.#txOut - m.n);
+				if (this.#txShort && this.#txOut <= 32) {
+					this.#txShort = false;
+					this.#events |= 2;
+					this.#raise();
+				}
+		}
+	}
+	imports() {
+		const u8 = () => new Uint8Array(this.#memory().buffer);
+		const current = (id) => this.#id !== 0 && id >>> 0 === this.#id;
+		return {
+			wasm_driver_bt_init: () => {
+				this.probed = true;
+				if (!this.enabled) return -19;
+				this.send({ op: "init" });
+				return 1;
+			},
+			wasm_driver_bt_status: () => {
+				const s = (this.#id & 65535) << 16 | this.#events;
+				this.#events = 0;
+				return s >>> 0;
+			},
+			wasm_driver_bt_info: (id) => current(id) ? this.#bus : -19,
+			wasm_driver_bt_open: (id) => {
+				if (!current(id)) return -19;
+				this.send({
+					op: "open",
+					gen: this.#gen
+				});
+				return 0;
+			},
+			wasm_driver_bt_close: (id) => {
+				if (!current(id)) return;
+				this.send({
+					op: "close",
+					gen: this.#gen
+				});
+			},
+			wasm_driver_bt_send: (id, buf, len) => {
+				if (!current(id)) return -19;
+				const n = len >>> 0;
+				if (n < 2) return 0;
+				if (this.#txOut >= 64) {
+					this.#txShort = true;
+					this.stats.refused++;
+					return -11;
+				}
+				const at = Number(buf);
+				this.#txOut++;
+				this.stats.txPackets++;
+				this.send({
+					op: "send",
+					gen: this.#gen,
+					data: u8().slice(at, at + n)
+				});
+				return 0;
+			},
+			wasm_driver_bt_rx_len: (id) => current(id) && this.#rx.length ? this.#rx[0].length : 0,
+			wasm_driver_bt_recv: (id, buf, max) => {
+				if (!current(id) || !this.#rx.length) return 0;
+				const p = this.#rx.shift();
+				const room = max >>> 0;
+				if (room) u8().set(room >= p.length ? p : p.subarray(0, room), Number(buf));
+				this.stats.rxPackets++;
+				this.send({
+					op: "consumed",
+					gen: this.#gen,
+					n: 1
+				});
+				return p.length;
+			}
+		};
+	}
+	saveState() {
+		return { lastId: this.#lastId };
+	}
+	restoreState(s) {
+		this.probed = true;
+		this.#lastId = Math.max(this.#lastId, s.lastId & 65535);
+		this.send({ op: "init" });
+	}
+};
+var BluetoothHost = class {
+	#probed = false;
+	#send;
+	#log;
+	#ctl;
+	#gen = 0;
+	#open = false;
+	#inFlight = 0;
+	#held = [];
+	#packetsIn = 0;
+	#packetsOut = 0;
+	#error;
+	#out = [];
+	#listeners = /* @__PURE__ */ new Set();
+	#emitting = false;
+	#closed = false;
+	constructor(opts) {
+		this.#send = opts.send;
+		this.#log = opts.log ?? ((m) => console.error(m));
+	}
+	get probed() {
+		return this.#probed;
+	}
+	get controller() {
+		return this.#ctl;
+	}
+	get state() {
+		const c = this.#ctl;
+		return {
+			attached: !!c,
+			label: c?.label,
+			bus: c ? c.bus ?? "virtual" : void 0,
+			open: !!c && this.#open,
+			packetsIn: this.#packetsIn,
+			packetsOut: this.#packetsOut,
+			error: this.#error
+		};
+	}
+	get stats() {
+		return {
+			probed: this.#probed,
+			attached: !!this.#ctl,
+			packetsIn: this.#packetsIn,
+			packetsOut: this.#packetsOut
+		};
+	}
+	onChange(listener) {
+		this.#listeners.add(listener);
+		return () => this.#listeners.delete(listener);
+	}
+	#emit() {
+		if (this.#emitting) return;
+		this.#emitting = true;
+		queueMicrotask(() => {
+			this.#emitting = false;
+			const st = this.state;
+			for (const l of this.#listeners) try {
+				l(st);
+			} catch {}
+		});
+	}
+	#up(m) {
+		if (this.#closed) return;
+		if (this.#out.push(m) === 1) queueMicrotask(() => this.#flush());
+	}
+	#flush() {
+		const ops = this.#out;
+		this.#out = [];
+		if (ops.length && !this.#closed) this.#send(ops);
+	}
+	async attach(controller) {
+		if (this.#closed) throw new Error("bluetooth: the machine has ended");
+		if (this.#ctl === controller) return;
+		if (this.#ctl) await this.detach();
+		const gen = ++this.#gen;
+		this.#ctl = controller;
+		this.#open = false;
+		this.#inFlight = 0;
+		this.#held = [];
+		this.#packetsIn = this.#packetsOut = 0;
+		this.#error = void 0;
+		const sink = {
+			packet: (data) => this.#fromController(gen, data),
+			lost: (reason) => {
+				if (this.#gen !== gen || this.#ctl !== controller) return;
+				this.#error = reason ?? "the controller is gone";
+				this.#log(`[bluetooth] ${controller.label ?? "controller"}: ${this.#error}`);
+				this.#drop(controller);
+			}
+		};
+		try {
+			controller.attach(sink);
+		} catch (e) {
+			this.#ctl = void 0;
+			this.#emit();
+			throw e;
+		}
+		this.#up({
+			op: "attach",
+			gen,
+			bus: BUS_CODE[controller.bus ?? "virtual"] ?? 0
+		});
+		this.#emit();
+	}
+	async detach() {
+		const c = this.#ctl;
+		if (c) await this.#drop(c);
+	}
+	async #drop(c) {
+		if (this.#ctl !== c) return;
+		const gen = this.#gen;
+		this.#ctl = void 0;
+		this.#open = false;
+		this.#held = [];
+		this.#up({
+			op: "detach",
+			gen
+		});
+		this.#gen++;
+		this.#emit();
+		try {
+			await c.detach();
+		} catch (e) {
+			this.#log(`[bluetooth] detach: ${e?.message ?? e}`);
+		}
+	}
+	#fromController(gen, data) {
+		if (gen !== this.#gen || !this.#ctl || this.#closed || data.length < 2) return;
+		this.#packetsOut++;
+		if (this.#inFlight < 256 && !this.#held.length) {
+			this.#inFlight++;
+			this.#up({
+				op: "rx",
+				gen,
+				data
+			});
+		} else this.#held.push(data);
+	}
+	receive(m) {
+		if (this.#closed) return;
+		if (m.op === "init") {
+			this.#probed = true;
+			if (this.#ctl) this.#up({
+				op: "attach",
+				gen: this.#gen,
+				bus: BUS_CODE[this.#ctl.bus ?? "virtual"] ?? 0
+			});
+			this.#emit();
+			return;
+		}
+		const c = this.#ctl;
+		if (!c || m.gen !== this.#gen) return;
+		switch (m.op) {
+			case "open":
+				this.#open = true;
+				this.#emit();
+				try {
+					c.open?.();
+				} catch (e) {
+					this.#log(`[bluetooth] open: ${e?.message ?? e}`);
+				}
+				break;
+			case "close":
+				this.#open = false;
+				this.#emit();
+				try {
+					c.close?.();
+				} catch (e) {
+					this.#log(`[bluetooth] close: ${e?.message ?? e}`);
+				}
+				break;
+			case "send":
+				this.#packetsIn++;
+				try {
+					c.send(m.data);
+				} catch (e) {
+					this.#log(`[bluetooth] send: ${e?.message ?? e}`);
+				}
+				this.#up({
+					op: "sent",
+					gen: m.gen,
+					n: 1
+				});
+				break;
+			case "consumed":
+				this.#inFlight = Math.max(0, this.#inFlight - m.n);
+				while (this.#held.length && this.#inFlight < 256) {
+					this.#inFlight++;
+					this.#up({
+						op: "rx",
+						gen: this.#gen,
+						data: this.#held.shift()
+					});
+				}
+		}
+	}
+	shutdown() {
+		if (this.#closed) return;
+		const c = this.#ctl;
+		this.#closed = true;
+		this.#ctl = void 0;
+		this.#held = [];
+		if (c) Promise.resolve().then(() => c.detach()).catch(() => {});
+	}
+};
+function h4Length(buf) {
+	if (!buf.length) return 0;
+	const t = buf[0];
+	const hdr = t === 1 ? 3 : t === 2 ? 4 : t === 3 ? 3 : t === 4 ? 2 : t === 5 ? 4 : -1;
+	if (hdr < 0) return -1;
+	if (buf.length < 1 + hdr) return 0;
+	let len;
+	if (t === 1) len = buf[3];
+	else if (t === 2) len = buf[3] | buf[4] << 8;
+	else if (t === 3) len = buf[3];
+	else if (t === 4) len = buf[2];
+	else len = (buf[3] | buf[4] << 8) & 16383;
+	return 1 + hdr + len;
+}
+var H4Framer = class {
+	#buf = /* @__PURE__ */ new Uint8Array(0);
+	push(bytes) {
+		let b;
+		if (this.#buf.length) {
+			b = new Uint8Array(this.#buf.length + bytes.length);
+			b.set(this.#buf);
+			b.set(bytes, this.#buf.length);
+		} else b = bytes;
+		const out = [];
+		let at = 0;
+		for (;;) {
+			const n = h4Length(b.subarray(at));
+			if (n < 0) {
+				this.#buf = /* @__PURE__ */ new Uint8Array(0);
+				throw new Error(`H4: unknown packet type 0x${b[at].toString(16)}`);
+			}
+			if (!n || at + n > b.length) break;
+			out.push(b.slice(at, at + n));
+			at += n;
+		}
+		this.#buf = b.slice(at);
+		return out;
+	}
+};
+var H4StreamController = class {
+	bus;
+	label;
+	#opts;
+	#sink;
+	#writer;
+	#reader;
+	#pending = [];
+	#writing = false;
+	#ended = false;
+	constructor(opts) {
+		this.#opts = opts;
+		this.bus = opts.bus ?? "uart";
+		this.label = opts.label;
+	}
+	attach(sink) {
+		this.#sink = sink;
+		this.#ended = false;
+		this.#start();
+	}
+	async #start() {
+		let stream;
+		try {
+			stream = await this.#opts.open();
+		} catch (e) {
+			this.#sink?.lost(`open: ${e?.message ?? e}`);
+			return;
+		}
+		if (this.#ended) return;
+		this.#writer = stream.writable.getWriter();
+		this.#reader = stream.readable.getReader();
+		this.#pump();
+		this.#read(this.#reader);
+	}
+	async #read(reader) {
+		const framer = new H4Framer();
+		try {
+			for (;;) {
+				const { value, done } = await reader.read();
+				if (done || this.#ended) break;
+				for (const p of framer.push(value)) this.#sink?.packet(p);
+			}
+			if (!this.#ended) this.#sink?.lost("the stream ended");
+		} catch (e) {
+			if (!this.#ended) this.#sink?.lost(`read: ${e?.message ?? e}`);
+		}
+	}
+	send(packet) {
+		if (this.#ended) return;
+		this.#pending.push(packet);
+		this.#pump();
+	}
+	async #pump() {
+		if (this.#writing || !this.#writer) return;
+		this.#writing = true;
+		try {
+			while (this.#pending.length && !this.#ended) {
+				const p = this.#pending.shift();
+				await this.#writer.write(p);
+			}
+		} catch (e) {
+			if (!this.#ended) this.#sink?.lost(`write: ${e?.message ?? e}`);
+		} finally {
+			this.#writing = false;
+		}
+	}
+	async detach() {
+		this.#ended = true;
+		this.#sink = void 0;
+		this.#pending = [];
+		try {
+			await this.#reader?.cancel();
+		} catch {}
+		try {
+			this.#reader?.releaseLock();
+		} catch {}
+		try {
+			await this.#writer?.close();
+		} catch {}
+		this.#reader = this.#writer = void 0;
+		await this.#opts.close?.().catch(() => {});
+	}
+};
+const IRQ_USB = 13;
+const USB_MAX_PORTS = 8;
+const USB_DEFAULT_PORTS = 4;
+const SPEED_CODE = {
+	low: 1,
+	full: 2,
+	high: 3,
+	super: 5
+};
+const USB_PROTECTED_CLASSES = [
+	1,
+	3,
+	8,
+	9,
+	11,
+	14,
+	16,
+	224
+];
+const DT_DEVICE = 1;
+const DT_CONFIG = 2;
+const DT_INTERFACE = 4;
+const DT_ENDPOINT = 5;
+const DT_IAD = 11;
+function parseConfig(d) {
+	const info = {
+		value: d[5] ?? 0,
+		interfaces: [],
+		endpoints: []
+	};
+	let iface = -1, alt = 0;
+	for (let i = 0; i + 2 <= d.length;) {
+		const len = d[i], type = d[i + 1];
+		if (len < 2 || i + len > d.length) break;
+		if (type === DT_INTERFACE && len >= 9) {
+			iface = d[i + 2];
+			alt = d[i + 3];
+			info.interfaces.push({
+				number: iface,
+				alt,
+				cls: d[i + 5]
+			});
+		} else if (type === DT_ENDPOINT && len >= 7 && iface >= 0) info.endpoints.push({
+			address: d[i + 2],
+			type: d[i + 3] & 3,
+			maxPacket: (d[i + 4] | d[i + 5] << 8) & 8191,
+			interval: d[i + 6],
+			iface,
+			alt
+		});
+		i += len;
+	}
+	return info;
+}
+function filterConfig(d, hiddenClasses = USB_PROTECTED_CLASSES) {
+	const info = parseConfig(d);
+	const hidden = [...new Set(info.interfaces.filter((i) => hiddenClasses.includes(i.cls)).map((i) => i.number))];
+	if (!hidden.length) return {
+		config: d,
+		hidden
+	};
+	const out = [];
+	let skip = false;
+	for (let i = 0; i + 2 <= d.length;) {
+		const len = d[i], type = d[i + 1];
+		if (len < 2 || i + len > d.length) break;
+		const part = d.subarray(i, i + len);
+		if (i === 0 && type === DT_CONFIG) out.push(...part);
+		else if (type === DT_INTERFACE) {
+			skip = hidden.includes(d[i + 2]);
+			if (!skip) out.push(...part);
+		} else if (type === DT_IAD) {
+			skip = hidden.includes(d[i + 2]);
+			if (!skip) out.push(...part);
+		} else if (!skip) out.push(...part);
+		i += len;
+	}
+	const config = Uint8Array.from(out);
+	config[2] = config.length & 255;
+	config[3] = config.length >> 8;
+	config[4] = new Set(info.interfaces.filter((x) => !hidden.includes(x.number)).map((x) => x.number)).size;
+	return {
+		config,
+		hidden
+	};
+}
+function deriveSpeed(device, configs) {
+	const bcd = (device[2] ?? 0) | (device[3] ?? 0) << 8;
+	const mp0 = device[7] ?? 64;
+	if (bcd >= 768 && mp0 === 9) return "super";
+	const eps = configs.flatMap((c) => parseConfig(c).endpoints);
+	const bulk = eps.filter((e) => e.type === 2);
+	const periodic = eps.filter((e) => e.type === 3 || e.type === 1);
+	const intr = eps.filter((e) => e.type === 3), isoc = eps.filter((e) => e.type === 1);
+	if (bulk.some((e) => (e.maxPacket & 2047) >= 512) || intr.some((e) => (e.maxPacket & 2047) > 64) || isoc.some((e) => (e.maxPacket & 2047) > 1023) || periodic.some((e) => e.maxPacket & 6144)) return "high";
+	if (bcd < 512) {
+		if (mp0 === 8 && !bulk.length && !eps.some((e) => e.type === 1) && eps.every((e) => (e.maxPacket & 2047) <= 8)) return "low";
+		return "full";
+	}
+	if (mp0 !== 64) return "full";
+	if (bulk.length) return "full";
+	if (eps.some((e) => e.type === 3 && e.interval > 16)) return "full";
+	return "high";
+}
+var UsbDevice = class {
+	enabled;
+	ports;
+	probed = false;
+	end;
+	stats = {
+		submitted: 0,
+		completed: 0,
+		cancelled: 0,
+		bytesOut: 0,
+		bytesIn: 0
+	};
+	#slots = [];
+	#changed = 0;
+	#xfers = /* @__PURE__ */ new Map();
+	#done = [];
+	#memory;
+	#raise;
+	constructor(opts) {
+		const n = Math.max(0, Math.min(8, Math.floor(opts.ports ?? 0)));
+		this.enabled = n > 0;
+		this.ports = n;
+		this.#memory = opts.memory;
+		this.#raise = opts.raise;
+		for (let i = 0; i < 8; i++) this.#slots.push({
+			connected: false,
+			speed: 0,
+			events: 0
+		});
+	}
+	get inFlight() {
+		return this.#xfers.size;
+	}
+	setPort(slot, connected, speed) {
+		const s = this.#slots[slot];
+		if (!s || slot >= this.ports) return;
+		s.connected = connected;
+		s.speed = connected && speed ? SPEED_CODE[speed] : 0;
+		s.events |= 256;
+		this.#changed |= 1 << slot;
+		this.#raise();
+	}
+	resetDone(slot) {
+		const s = this.#slots[slot];
+		if (!s || slot >= this.ports) return;
+		s.events |= 512;
+		this.#changed |= 1 << slot;
+		this.#raise();
+	}
+	complete(c) {
+		if (!this.#xfers.has(c.id)) return;
+		if (this.#done.push(c) === 1) this.#raise();
+	}
+	#u8() {
+		return new Uint8Array(this.#memory().buffer);
+	}
+	#scatter(mem, x, at, src) {
+		let off = 0;
+		for (const [addr, len] of x.segs) {
+			if (at < off + len && src.length) {
+				const into = at - off;
+				const n = Math.min(len - into, src.length);
+				mem.set(src.subarray(0, n), addr + into);
+				src = src.subarray(n);
+				at += n;
+			}
+			off += len;
+			if (!src.length) return;
+		}
+	}
+	imports() {
+		return {
+			wasm_driver_usb_init: () => {
+				this.probed = true;
+				if (!this.enabled) return -19;
+				this.end?.init(this.ports);
+				return this.ports;
+			},
+			wasm_driver_usb_changed: () => {
+				const c = this.#changed;
+				this.#changed = 0;
+				return c;
+			},
+			wasm_driver_usb_port: (slot) => {
+				const s = this.#slots[slot >>> 0];
+				if (!s || slot >>> 0 >= this.ports) return 0;
+				const st = (s.connected ? 1 | s.speed << 1 : 0) | s.events;
+				s.events = 0;
+				return st;
+			},
+			wasm_driver_usb_port_op: (slot, op) => {
+				const s = this.#slots[slot >>> 0];
+				if (!s || slot >>> 0 >= this.ports || !s.connected) return -19;
+				return this.end?.portOp(slot >>> 0, op >>> 0) ?? -19;
+			},
+			wasm_driver_usb_submit: (ptr) => {
+				const mem = this.#u8();
+				const at = Number(ptr);
+				const dv = new DataView(mem.buffer, at, 48);
+				const id = dv.getUint32(0, true), slot = dv.getUint8(4);
+				const s = this.#slots[slot];
+				if (!s || slot >= this.ports || !s.connected || !this.end) return -19;
+				const ep = dv.getUint8(5), type = dv.getUint8(6), flags = dv.getUint8(7);
+				const length = dv.getUint32(8, true), nseg = dv.getUint32(12, true);
+				const segs = [];
+				let total = 0;
+				if (nseg > 0) {
+					const sv = new DataView(mem.buffer, at + 48, nseg * 16);
+					for (let i = 0; i < nseg; i++) {
+						const a = Number(sv.getBigUint64(i * 16, true)), l = sv.getUint32(i * 16 + 8, true);
+						segs.push([a, l]);
+						total += l;
+					}
+				}
+				if (total < length) return -22;
+				const x = {
+					id,
+					slot,
+					ep,
+					type,
+					flags,
+					length,
+					maxpacket: dv.getUint32(16, true),
+					interval: dv.getUint32(20, true)
+				};
+				const npackets = type === 1 ? dv.getUint32(24, true) : 0;
+				const iso = npackets ? Number(dv.getBigUint64(40, true)) : 0;
+				if (type === 0) {
+					const setup = Number(dv.getBigUint64(32, true));
+					if (!setup) return -22;
+					x.setup = mem.slice(setup, setup + 8);
+				}
+				if (npackets) {
+					const pv = new DataView(mem.buffer, iso, npackets * 16);
+					x.packets = [];
+					for (let i = 0; i < npackets; i++) x.packets.push({
+						offset: pv.getUint32(i * 16, true),
+						length: pv.getUint32(i * 16 + 4, true)
+					});
+				}
+				if ((type === 0 ? !((x.setup[0] ?? 0) & 128) : !(ep & 128)) && length) {
+					const data = new Uint8Array(length);
+					let n = 0;
+					for (const [a, l] of segs) {
+						const take = Math.min(l, length - n);
+						data.set(mem.subarray(a, a + take), n);
+						n += take;
+						if (n >= length) break;
+					}
+					x.data = data;
+					this.stats.bytesOut += length;
+				}
+				this.#xfers.set(id, {
+					slot,
+					length,
+					segs,
+					iso,
+					npackets
+				});
+				const r = this.end.submit(x);
+				if (r) {
+					this.#xfers.delete(id);
+					return r;
+				}
+				this.stats.submitted++;
+				return 0;
+			},
+			wasm_driver_usb_cancel: (id) => {
+				id >>>= 0;
+				if (!this.#xfers.delete(id)) return;
+				this.stats.cancelled++;
+				const i = this.#done.findIndex((c) => c.id === id);
+				if (i >= 0) this.#done.splice(i, 1);
+				else this.end?.cancel(id);
+			},
+			wasm_driver_usb_reap: (ptr, max) => {
+				if (!this.#done.length) return 0;
+				const mem = this.#u8();
+				const at = Number(ptr);
+				const n = Math.min(max >>> 0, this.#done.length);
+				const dv = new DataView(mem.buffer, at, n * 16);
+				const batch = this.#done.splice(0, n);
+				for (let i = 0; i < batch.length; i++) {
+					const c = batch[i];
+					const x = this.#xfers.get(c.id);
+					this.#xfers.delete(c.id);
+					let actual = 0, errors = 0;
+					if (x.npackets && c.packets) {
+						const pv = new DataView(mem.buffer, x.iso, x.npackets * 16);
+						for (let p = 0; p < x.npackets; p++) {
+							const r = c.packets[p];
+							const offset = pv.getUint32(p * 16, true), want = pv.getUint32(p * 16 + 4, true);
+							let got = Math.min(r?.actual ?? 0, want);
+							if (r?.data && got) {
+								got = Math.min(got, r.data.length);
+								this.#scatter(mem, x, offset, r.data.subarray(0, got));
+							}
+							pv.setUint32(p * 16 + 8, got, true);
+							pv.setInt32(p * 16 + 12, r ? r.status : -71, true);
+							if (!r || r.status) errors++;
+							actual += got;
+						}
+					} else {
+						actual = Math.min(c.actual, x.length);
+						if (c.data && actual) {
+							actual = Math.min(actual, c.data.length);
+							this.#scatter(mem, x, 0, c.data.subarray(0, actual));
+							this.stats.bytesIn += actual;
+						}
+					}
+					dv.setUint32(i * 16, c.id, true);
+					dv.setInt32(i * 16 + 4, c.status, true);
+					dv.setUint32(i * 16 + 8, actual, true);
+					dv.setUint32(i * 16 + 12, errors, true);
+					this.stats.completed++;
+				}
+				return n;
+			}
+		};
+	}
+	saveState() {
+		return {
+			ports: this.ports,
+			connected: this.#slots.slice(0, this.ports).map((s, i) => s.connected ? i : -1).filter((i) => i >= 0)
+		};
+	}
+	restoreState(s) {
+		this.probed = true;
+		this.ports = Math.max(1, Math.min(8, s.ports | 0));
+		this.end?.init(this.ports);
+		for (const i of s.connected) {
+			const k = this.#slots[i];
+			if (k && i < this.ports) {
+				k.events |= 256;
+				this.#changed |= 1 << i;
+			}
+		}
+		if (this.#changed) this.#raise();
+	}
+};
+function errText$1(e) {
+	const name = e?.name;
+	const msg = e?.message ?? String(e);
+	return name && name !== "Error" && !msg.includes(name) ? `${name}: ${msg}` : msg;
+}
+function statusOf(s) {
+	return s === "stall" ? -32 : s === "babble" ? -75 : 0;
+}
+const TYPES = [
+	"standard",
+	"class",
+	"vendor"
+];
+const RECIPIENTS = [
+	"device",
+	"interface",
+	"endpoint",
+	"other"
+];
+var UsbHost = class {
+	ports;
+	#device;
+	#probed = false;
+	#kernelPorts = 0;
+	#log;
+	#hiddenClasses;
+	#slots = [];
+	#bySlotOf = /* @__PURE__ */ new Map();
+	#listeners = /* @__PURE__ */ new Set();
+	#changed = /* @__PURE__ */ new Set();
+	#closed = false;
+	constructor(opts) {
+		this.ports = Math.max(1, Math.min(8, Math.floor(opts.ports)));
+		this.#log = opts.log ?? ((m) => console.error(m));
+		this.#hiddenClasses = opts.hiddenClasses ?? USB_PROTECTED_CLASSES;
+		for (let i = 0; i < this.ports; i++) this.#slots.push(this.#emptySlot());
+		if (opts.device) this.device = opts.device;
+	}
+	#emptySlot() {
+		return {
+			backend: void 0,
+			unlisten: void 0,
+			gen: 0,
+			phase: "empty",
+			runs: "inline",
+			speed: void 0,
+			device: void 0,
+			raw: [],
+			shown: [],
+			hidden: [],
+			infos: [],
+			configuration: 0,
+			claimed: /* @__PURE__ */ new Set(),
+			alts: /* @__PURE__ */ new Map(),
+			configured: false,
+			ctl: [],
+			ctlBusy: false,
+			eps: /* @__PURE__ */ new Map(),
+			xfers: /* @__PURE__ */ new Map(),
+			error: void 0,
+			transfers: 0,
+			bytesIn: 0,
+			bytesOut: 0,
+			resets: 0,
+			warned: 0
+		};
+	}
+	set device(d) {
+		this.#device = d;
+		if (d) d.end = this;
+	}
+	get device() {
+		return this.#device;
+	}
+	get probed() {
+		return this.#probed;
+	}
+	get stats() {
+		const s = this.#slots;
+		return {
+			ports: this.#kernelPorts,
+			probed: this.#probed,
+			attached: s.filter((x) => x.backend).length,
+			transfers: s.reduce((n, x) => n + x.transfers, 0),
+			bytesIn: s.reduce((n, x) => n + x.bytesIn, 0),
+			bytesOut: s.reduce((n, x) => n + x.bytesOut, 0)
+		};
+	}
+	#emit(slot) {
+		if (this.#changed.has(slot)) return;
+		this.#changed.add(slot);
+		if (this.#changed.size === 1) queueMicrotask(() => {
+			const slots = [...this.#changed];
+			this.#changed.clear();
+			for (const i of slots) {
+				const st = this.state(i);
+				for (const l of this.#listeners) try {
+					l(st);
+				} catch {}
+			}
+		});
+	}
+	onChange(listener) {
+		this.#listeners.add(listener);
+		return () => this.#listeners.delete(listener);
+	}
+	state(slot) {
+		const s = this.#slots[slot];
+		if (!s) throw new RangeError(`usb: no slot ${slot} (the guest has ${this.ports})`);
+		return {
+			slot,
+			attached: !!s.backend,
+			info: s.backend?.info,
+			phase: s.phase,
+			speed: s.speed,
+			configuration: s.configuration,
+			claimed: [...s.claimed].sort((a, b) => a - b),
+			hidden: [...new Set(s.hidden.flat())].sort((a, b) => a - b),
+			runs: s.runs,
+			error: s.error,
+			transfers: s.transfers,
+			bytesIn: s.bytesIn,
+			bytesOut: s.bytesOut,
+			resets: s.resets
+		};
+	}
+	get states() {
+		return this.#slots.map((_, i) => this.state(i));
+	}
+	slotOf(backend) {
+		return this.#slots.findIndex((s) => s.backend === backend);
+	}
+	backend(slot) {
+		return this.#slots[slot]?.backend;
+	}
+	setRuns(slot, runs) {
+		const s = this.#slots[slot];
+		if (s) {
+			s.runs = runs;
+			this.#emit(slot);
+		}
+	}
+	async attach(backend, opts = {}) {
+		if (this.#closed) throw new Error("usb: the machine has ended");
+		if (this.slotOf(backend) >= 0) throw new Error(`usb: this backend is attached to slot ${this.slotOf(backend)} already`);
+		const i = opts.slot ?? this.#slots.findIndex((s) => !s.backend);
+		const s = this.#slots[i];
+		if (i < 0 || !s) throw new Error(opts.slot === void 0 ? `usb: every port is taken (the guest has ${this.ports})` : `usb: no slot ${opts.slot} (the guest has ${this.ports})`);
+		if (s.backend) throw new Error(`usb: slot ${i} has a device attached`);
+		const fresh = this.#emptySlot();
+		Object.assign(s, fresh, {
+			backend,
+			gen: s.gen + 1,
+			phase: "opening",
+			runs: s.runs
+		});
+		const gen = s.gen;
+		this.#emit(i);
+		try {
+			await backend.open();
+			const device = await this.#descriptor(backend, DT_DEVICE, 0, 18);
+			if (device.length < 18 || device[1] !== DT_DEVICE) throw new Error(`the device descriptor is ${device.length} bytes`);
+			const raw = [];
+			for (let c = 0; c < device[17]; c++) {
+				const head = await this.#descriptor(backend, DT_CONFIG, c, 9);
+				if (head.length < 9 || head[1] !== DT_CONFIG) throw new Error(`configuration ${c}: a ${head.length}-byte header`);
+				const total = head[2] | head[3] << 8;
+				raw.push(total > 9 ? await this.#descriptor(backend, DT_CONFIG, c, total) : head);
+			}
+			if (s.gen !== gen) throw new Error("detached while attaching");
+			s.device = device;
+			s.raw = raw;
+			for (const c of raw) {
+				const f = filterConfig(c, this.#hiddenClasses);
+				s.shown.push(f.config);
+				s.hidden.push(f.hidden);
+				s.infos.push(parseConfig(c));
+			}
+			s.speed = opts.speed ?? deriveSpeed(device, raw);
+			s.unlisten = backend.listen?.(() => this.#lost(i, gen));
+			s.phase = "connected";
+			const hid = [...new Set(s.hidden.flat())];
+			if (hid.length) this.#log(`[usb] slot ${i}: interface${hid.length > 1 ? "s" : ""} ${hid.join(", ")} hidden (a class WebUSB does not let a page claim)`);
+			this.#device?.setPort(i, true, s.speed);
+			this.#emit(i);
+			return i;
+		} catch (e) {
+			const msg = errText$1(e);
+			if (s.gen === gen) {
+				s.backend = void 0;
+				s.phase = "empty";
+				s.error = `attach: ${msg}`;
+				s.gen++;
+				this.#emit(i);
+				backend.close().catch(() => {});
+			}
+			throw new Error(`usb: cannot attach the device: ${msg}`);
+		}
+	}
+	async #descriptor(b, type, index, length) {
+		const r = await b.controlTransferIn({
+			requestType: "standard",
+			recipient: "device",
+			request: 6,
+			value: type << 8 | index,
+			index: 0
+		}, length);
+		if (r.status !== "ok" || !r.data) throw new Error(`GET_DESCRIPTOR ${type}/${index}: ${r.status}`);
+		return r.data.slice();
+	}
+	async detach(slot) {
+		const s = this.#slots[slot];
+		if (!s?.backend) return;
+		const b = s.backend;
+		this.#disconnect(slot);
+		await b.close().catch((e) => this.#log(`[usb] slot ${slot}: close: ${errText$1(e)}`));
+	}
+	#lost(slot, gen) {
+		const s = this.#slots[slot];
+		if (!s || s.gen !== gen || !s.backend) return;
+		this.#log(`[usb] slot ${slot}: the device is gone`);
+		const b = s.backend;
+		s.error = "the device is gone";
+		this.#disconnect(slot);
+		b.close().catch(() => {});
+	}
+	#disconnect(slot) {
+		const s = this.#slots[slot];
+		const xfers = [...s.xfers.values()].sort((a, b) => a.id - b.id);
+		s.unlisten?.();
+		const keep = {
+			gen: s.gen + 1,
+			runs: s.runs,
+			error: s.error,
+			transfers: s.transfers,
+			bytesIn: s.bytesIn,
+			bytesOut: s.bytesOut,
+			resets: s.resets
+		};
+		Object.assign(s, this.#emptySlot(), keep);
+		for (const x of xfers) this.#device?.complete({
+			id: x.id,
+			status: -108,
+			actual: 0
+		});
+		this.#device?.setPort(slot, false);
+		this.#emit(slot);
+	}
+	init(ports) {
+		this.#probed = true;
+		this.#kernelPorts = ports;
+		this.#slots.forEach((s, i) => {
+			if (s.phase === "connected") this.#device?.setPort(i, true, s.speed);
+		});
+	}
+	submit(x) {
+		const s = this.#slots[x.slot];
+		if (!s || s.phase !== "connected" || !s.backend) return -19;
+		const hx = x;
+		s.xfers.set(x.id, hx);
+		this.#bySlotOf.set(x.id, x.slot);
+		if (x.type === 0) {
+			s.ctl.push({
+				k: "xfer",
+				x: hx
+			});
+			this.#pumpCtl(x.slot);
+		} else if (x.type === 1) this.#iso(x.slot, hx);
+		else if (x.ep & 128) this.#in(x.slot, hx);
+		else this.#out(x.slot, hx);
+		return 0;
+	}
+	cancel(id) {
+		const slot = this.#bySlotOf.get(id);
+		this.#bySlotOf.delete(id);
+		if (slot === void 0) return;
+		const s = this.#slots[slot];
+		const x = s.xfers.get(id);
+		if (!x) return;
+		s.xfers.delete(id);
+		x.gone = true;
+		if (x.type === 0) {
+			const i = s.ctl.findIndex((o) => o.k === "xfer" && o.x === x);
+			if (i >= 0) s.ctl.splice(i, 1);
+			return;
+		}
+		const ep = s.eps.get(x.ep);
+		if (!ep) return;
+		const w = ep.waiting.indexOf(x);
+		if (w >= 0) ep.waiting.splice(w, 1);
+		const q = ep.queue.indexOf(x);
+		if (q >= 0) ep.queue.splice(q, 1);
+		this.#flushQueue(s, ep);
+	}
+	portOp(slot, op) {
+		const s = this.#slots[slot];
+		if (!s || s.phase !== "connected" || !s.backend) return -19;
+		if (op !== 1) return 1;
+		if (!s.configured) return 1;
+		s.ctl.push({ k: "reset" });
+		this.#pumpCtl(slot);
+		return 0;
+	}
+	#done(s, x, status, actual, data, packets) {
+		if (x.gone || s.xfers.get(x.id) !== x) return;
+		s.xfers.delete(x.id);
+		this.#bySlotOf.delete(x.id);
+		s.transfers++;
+		if (x.ep & 128 || x.setup && x.setup[0] & 128) s.bytesIn += actual;
+		else s.bytesOut += actual;
+		this.#device?.complete({
+			id: x.id,
+			status,
+			actual,
+			data,
+			packets
+		});
+	}
+	#fail(slot, s, what, e) {
+		const msg = `${what}: ${errText$1(e)}`;
+		s.error = msg;
+		if (s.warned++ < 20) this.#log(`[usb] slot ${slot}: ${msg}`);
+		this.#emit(slot);
+		return -71;
+	}
+	#ep(s, address) {
+		let ep = s.eps.get(address);
+		if (!ep) s.eps.set(address, ep = {
+			address,
+			epoch: 0,
+			waiting: [],
+			outstanding: 0,
+			parked: [],
+			queue: []
+		});
+		return ep;
+	}
+	#resetEps(s, addresses) {
+		for (const ep of s.eps.values()) {
+			if (addresses && !addresses.includes(ep.address)) continue;
+			ep.epoch++;
+			ep.outstanding = 0;
+			ep.parked = [];
+		}
+	}
+	#in(slot, x) {
+		const s = this.#slots[slot];
+		const ep = this.#ep(s, x.ep);
+		ep.waiting.push(x);
+		this.#serveParked(s, ep);
+		if (!ep.waiting.includes(x)) return;
+		if (ep.outstanding < ep.waiting.length) this.#read(slot, s, ep, x.length);
+	}
+	#read(slot, s, ep, length) {
+		const b = s.backend;
+		const gen = s.gen, epoch = ep.epoch;
+		ep.outstanding++;
+		b.transferIn(ep.address & 15, length).then((r) => this.#result(slot, gen, ep, epoch, {
+			status: statusOf(r.status),
+			data: r.data
+		}), (e) => {
+			if (s.gen === gen && ep.epoch === epoch) this.#result(slot, gen, ep, epoch, { status: this.#fail(slot, s, `IN 0x${ep.address.toString(16)}`, e) });
+		});
+	}
+	#result(slot, gen, ep, epoch, r) {
+		const s = this.#slots[slot];
+		if (s.gen !== gen || ep.epoch !== epoch) return;
+		ep.outstanding = Math.max(0, ep.outstanding - 1);
+		ep.parked.push(r);
+		this.#serveParked(s, ep);
+	}
+	#serveParked(s, ep) {
+		while (ep.waiting.length && ep.parked.length) {
+			const x = ep.waiting.shift();
+			const r = ep.parked[0];
+			const data = r.data ?? /* @__PURE__ */ new Uint8Array(0);
+			if (data.length > x.length && !r.status) {
+				ep.parked[0] = {
+					status: 0,
+					data: data.subarray(x.length)
+				};
+				this.#done(s, x, 0, x.length, data.subarray(0, x.length));
+			} else {
+				ep.parked.shift();
+				this.#done(s, x, r.status, Math.min(data.length, x.length), data);
+			}
+		}
+	}
+	#out(slot, x) {
+		const s = this.#slots[slot];
+		const ep = this.#ep(s, x.ep);
+		const b = s.backend, gen = s.gen;
+		ep.queue.push(x);
+		const data = x.data ?? /* @__PURE__ */ new Uint8Array(0);
+		const zlp = !!(x.flags & 1) && data.length > 0 && x.maxpacket > 0 && data.length % x.maxpacket === 0;
+		const run = async () => {
+			const r = await b.transferOut(x.ep & 15, data);
+			if (r.status === "ok" && zlp) {
+				const z = await b.transferOut(x.ep & 15, /* @__PURE__ */ new Uint8Array(0));
+				if (z.status !== "ok") return {
+					id: x.id,
+					status: statusOf(z.status),
+					actual: r.bytesWritten
+				};
+			}
+			return {
+				id: x.id,
+				status: statusOf(r.status),
+				actual: r.bytesWritten
+			};
+		};
+		run().then((c) => {
+			if (s.gen === gen) this.#queued(s, ep, x, c);
+		}, (e) => {
+			if (s.gen === gen) this.#queued(s, ep, x, {
+				id: x.id,
+				status: this.#fail(slot, s, `OUT 0x${x.ep.toString(16)}`, e),
+				actual: 0
+			});
+		});
+	}
+	#queued(s, ep, x, c) {
+		x.result = c;
+		this.#flushQueue(s, ep);
+	}
+	#flushQueue(s, ep) {
+		while (ep.queue[0]?.result) {
+			const x = ep.queue.shift();
+			const c = x.result;
+			this.#done(s, x, c.status, c.actual, c.data, c.packets);
+		}
+	}
+	#iso(slot, x) {
+		const s = this.#slots[slot];
+		const ep = this.#ep(s, x.ep);
+		const b = s.backend, gen = s.gen;
+		const lengths = (x.packets ?? []).map((p) => p.length);
+		ep.queue.push(x);
+		const finish = (c) => {
+			if (s.gen === gen) this.#queued(s, ep, x, c);
+		};
+		if (x.ep & 128) {
+			if (!b.isochronousTransferIn) return finish({
+				id: x.id,
+				status: -38,
+				actual: 0
+			});
+			b.isochronousTransferIn(x.ep & 15, lengths).then((r) => {
+				const packets = lengths.map((len, i) => {
+					const p = r.packets[i];
+					const d = p?.data;
+					return {
+						status: p ? statusOf(p.status) : -71,
+						actual: Math.min(d?.length ?? 0, len),
+						data: d
+					};
+				});
+				finish({
+					id: x.id,
+					status: 0,
+					actual: packets.reduce((n, p) => n + p.actual, 0),
+					packets
+				});
+			}, (e) => finish({
+				id: x.id,
+				status: this.#fail(slot, s, `iso IN 0x${x.ep.toString(16)}`, e),
+				actual: 0
+			}));
+		} else {
+			if (!b.isochronousTransferOut) return finish({
+				id: x.id,
+				status: -38,
+				actual: 0
+			});
+			const all = x.data ?? /* @__PURE__ */ new Uint8Array(0);
+			const data = new Uint8Array(lengths.reduce((n, l) => n + l, 0));
+			let at = 0;
+			for (const p of x.packets ?? []) {
+				data.set(all.subarray(p.offset, p.offset + p.length), at);
+				at += p.length;
+			}
+			b.isochronousTransferOut(x.ep & 15, data, lengths).then((r) => {
+				const packets = lengths.map((len, i) => {
+					const p = r.packets[i];
+					return {
+						status: p ? statusOf(p.status) : -71,
+						actual: Math.min(p?.bytesWritten ?? 0, len)
+					};
+				});
+				finish({
+					id: x.id,
+					status: 0,
+					actual: packets.reduce((n, p) => n + p.actual, 0),
+					packets
+				});
+			}, (e) => finish({
+				id: x.id,
+				status: this.#fail(slot, s, `iso OUT 0x${x.ep.toString(16)}`, e),
+				actual: 0
+			}));
+		}
+	}
+	#pumpCtl(slot) {
+		const s = this.#slots[slot];
+		if (s.ctlBusy) return;
+		s.ctlBusy = true;
+		const gen = s.gen;
+		(async () => {
+			try {
+				while (s.gen === gen && s.ctl.length && !this.#closed) {
+					const op = s.ctl.shift();
+					if (op.k === "reset") await this.#reset(slot, s);
+					else {
+						let c;
+						try {
+							c = await this.#control(slot, s, op.x);
+						} catch (e) {
+							c = {
+								status: this.#fail(slot, s, `control ${Array.from(op.x.setup, (b) => b.toString(16).padStart(2, "0")).join("")}`, e),
+								actual: 0
+							};
+						}
+						if (s.gen === gen) this.#done(s, op.x, c.status, c.actual, c.data);
+					}
+				}
+			} finally {
+				if (s.gen === gen) s.ctlBusy = false;
+			}
+		})();
+	}
+	async #reset(slot, s) {
+		const b = s.backend, gen = s.gen;
+		s.resets++;
+		try {
+			await b.reset();
+		} catch (e) {
+			if (s.gen !== gen) return;
+			this.#log(`[usb] slot ${slot}: reset: ${errText$1(e)}`);
+			s.error = `reset: ${errText$1(e)}`;
+			this.#lost(slot, gen);
+			return;
+		}
+		if (s.gen !== gen) return;
+		this.#resetEps(s);
+		s.configured = false;
+		s.configuration = 0;
+		s.alts.clear();
+		this.#device?.resetDone(slot);
+		this.#emit(slot);
+	}
+	#ifaceOf(s, address) {
+		const ci = s.infos.findIndex((c) => c.value === s.configuration);
+		const ep = ci >= 0 ? s.infos[ci].endpoints.find((e) => e.address === address) : void 0;
+		return ep ? ep.iface : -1;
+	}
+	#hiddenNow(s, iface) {
+		const ci = s.infos.findIndex((c) => c.value === s.configuration);
+		return s.hidden[ci >= 0 ? ci : 0]?.includes(iface) ?? false;
+	}
+	async #control(slot, s, x) {
+		const b = s.backend;
+		const st = x.setup;
+		const bm = st[0], req = st[1], value = st[2] | st[3] << 8, index = st[4] | st[5] << 8, wLength = st[6] | st[7] << 8;
+		const dirIn = !!(bm & 128), type = bm >> 5 & 3, rcpt = bm & 31;
+		const ok = (data) => ({
+			status: 0,
+			actual: data ? Math.min(data.length, wLength) : 0,
+			data: data?.subarray(0, wLength)
+		});
+		const stall = {
+			status: -32,
+			actual: 0
+		};
+		if (type === 3 || rcpt > 3) return stall;
+		if (type === 0) {
+			if (rcpt === 0 && req === 5) return ok();
+			if (rcpt === 0 && req === 6 && dirIn) {
+				const dt = value >> 8, di = value & 255;
+				if (dt === DT_DEVICE) return ok(s.device);
+				if (dt === DT_CONFIG) return di < s.shown.length ? ok(s.shown[di]) : stall;
+			}
+			if (rcpt === 0 && req === 8 && dirIn) return ok(Uint8Array.of(s.configuration));
+			if (rcpt === 0 && req === 9) return await this.#setConfiguration(slot, s, value & 255) ? ok() : stall;
+			if (rcpt === 0 && (req === 48 || req === 49)) return ok();
+			if (rcpt === 1 && (req === 10 || req === 11)) {
+				const n = index & 255;
+				const info = s.infos.find((c) => c.value === s.configuration);
+				if (!info || this.#hiddenNow(s, n) || !info.interfaces.some((i) => i.number === n)) return stall;
+				if (req === 10) return dirIn ? ok(Uint8Array.of(s.alts.get(n) ?? 0)) : stall;
+				if (!s.claimed.has(n)) return stall;
+				await b.selectAlternateInterface(n, value & 255);
+				s.alts.set(n, value & 255);
+				this.#resetEps(s, info.endpoints.filter((e) => e.iface === n).map((e) => e.address));
+				this.#emit(slot);
+				return ok();
+			}
+			if (rcpt === 2 && req === 1 && value === 0) {
+				const addr = index & 255;
+				const iface = this.#ifaceOf(s, addr);
+				if (iface < 0 || this.#hiddenNow(s, iface)) return stall;
+				await b.clearHalt(addr & 128 ? "in" : "out", addr & 15);
+				const ep = s.eps.get(addr);
+				if (ep) ep.parked = ep.parked.filter((r) => !r.status);
+				return ok();
+			}
+		}
+		if (rcpt === 1 && this.#hiddenNow(s, index & 255)) return stall;
+		if (rcpt === 2) {
+			const iface = this.#ifaceOf(s, index & 255);
+			if (iface >= 0 && this.#hiddenNow(s, iface)) return stall;
+		}
+		const setup = {
+			requestType: TYPES[type],
+			recipient: RECIPIENTS[rcpt],
+			request: req,
+			value,
+			index
+		};
+		if (dirIn) {
+			const r = await b.controlTransferIn(setup, wLength);
+			const d = r.data ?? /* @__PURE__ */ new Uint8Array(0);
+			return {
+				status: statusOf(r.status),
+				actual: Math.min(d.length, wLength),
+				data: d
+			};
+		}
+		const r = await b.controlTransferOut(setup, x.data ?? /* @__PURE__ */ new Uint8Array(0));
+		return {
+			status: statusOf(r.status),
+			actual: r.bytesWritten
+		};
+	}
+	async #setConfiguration(slot, s, value) {
+		const b = s.backend;
+		if (value === 0) {
+			for (const n of s.claimed) await b.releaseInterface(n).catch(() => {});
+			s.claimed.clear();
+			s.configuration = 0;
+			s.alts.clear();
+			this.#resetEps(s);
+			this.#emit(slot);
+			return true;
+		}
+		const ci = s.infos.findIndex((c) => c.value === value);
+		if (ci < 0) return false;
+		await b.selectConfiguration(value);
+		this.#resetEps(s);
+		s.configuration = value;
+		s.configured = true;
+		s.alts.clear();
+		s.claimed.clear();
+		for (const n of new Set(s.infos[ci].interfaces.map((i) => i.number))) {
+			if (s.hidden[ci].includes(n)) continue;
+			try {
+				await b.claimInterface(n);
+				s.claimed.add(n);
+			} catch (e) {
+				this.#fail(slot, s, `claim interface ${n}`, e);
+			}
+		}
+		this.#emit(slot);
+		return true;
+	}
+	shutdown() {
+		if (this.#closed) return;
+		this.#closed = true;
+		for (const s of this.#slots) {
+			s.unlisten?.();
+			s.gen++;
+			const b = s.backend;
+			s.backend = void 0;
+			s.phase = "empty";
+			if (b) b.close().catch(() => {});
+		}
+	}
+};
+function usbPorts(opt) {
+	if (!opt) return 0;
+	const n = opt === true ? 4 : typeof opt === "number" ? opt : opt.ports ?? 4;
+	return Math.max(1, Math.min(8, Math.floor(n) || 4));
+}
+function attachUsbBackends(usb, list, log) {
+	for (const b of list ?? []) usb.attach(b).catch((e) => log(`[usb] ${e.message}`));
+}
+function usbTransfer(m) {
+	const out = [];
+	const add = (v) => {
+		if (v instanceof Uint8Array && v.buffer instanceof ArrayBuffer && !out.includes(v.buffer)) out.push(v.buffer);
+		else if (v && typeof v === "object") {
+			for (const x of Array.isArray(v) ? v : Object.values(v)) if (x instanceof Uint8Array || x && typeof x === "object") add(x);
+		}
+	};
+	if (m.op === "reply") add(m.value);
+	else if (m.op === "call") add(m.args);
+	return out;
+}
+const REMOTE_METHODS = [
+	"open",
+	"close",
+	"selectConfiguration",
+	"claimInterface",
+	"releaseInterface",
+	"selectAlternateInterface",
+	"clearHalt",
+	"controlTransferIn",
+	"controlTransferOut",
+	"transferIn",
+	"transferOut",
+	"isochronousTransferIn",
+	"isochronousTransferOut",
+	"reset"
+];
+var RemoteUsbBackend = class {
+	info;
+	bid;
+	#calls;
+	#next;
+	#post;
+	#lost = /* @__PURE__ */ new Set();
+	isochronousTransferIn;
+	isochronousTransferOut;
+	constructor(bid, info, calls, next, post) {
+		this.bid = bid;
+		this.info = info;
+		this.#calls = calls;
+		this.#next = next;
+		this.#post = post;
+		this.isochronousTransferIn = (ep, lengths) => this.#call("isochronousTransferIn", [ep, lengths]);
+		this.isochronousTransferOut = (ep, data, lengths) => this.#call("isochronousTransferOut", [
+			ep,
+			data,
+			lengths
+		]);
+	}
+	#call(method, args) {
+		const call = this.#next();
+		return new Promise((resolve, reject) => {
+			this.#calls.set(call, {
+				resolve,
+				reject
+			});
+			this.#post({
+				op: "call",
+				call,
+				bid: this.bid,
+				method,
+				args
+			});
+		});
+	}
+	lost() {
+		for (const l of this.#lost) try {
+			l();
+		} catch {}
+	}
+	open() {
+		return this.#call("open", []);
+	}
+	close() {
+		return this.#call("close", []);
+	}
+	selectConfiguration(v) {
+		return this.#call("selectConfiguration", [v]);
+	}
+	claimInterface(n) {
+		return this.#call("claimInterface", [n]);
+	}
+	releaseInterface(n) {
+		return this.#call("releaseInterface", [n]);
+	}
+	selectAlternateInterface(n, alt) {
+		return this.#call("selectAlternateInterface", [n, alt]);
+	}
+	clearHalt(dir, ep) {
+		return this.#call("clearHalt", [dir, ep]);
+	}
+	controlTransferIn(setup, length) {
+		return this.#call("controlTransferIn", [setup, length]);
+	}
+	controlTransferOut(setup, data) {
+		return this.#call("controlTransferOut", [setup, data?.slice()]);
+	}
+	transferIn(ep, length) {
+		return this.#call("transferIn", [ep, length]);
+	}
+	transferOut(ep, data) {
+		return this.#call("transferOut", [ep, data.slice()]);
+	}
+	reset() {
+		return this.#call("reset", []);
+	}
+	listen(lost) {
+		this.#lost.add(lost);
+		return () => this.#lost.delete(lost);
+	}
+};
+var UsbWorkerSide = class {
+	host;
+	#bridge;
+	#calls = /* @__PURE__ */ new Map();
+	#nextCall = 1;
+	#remotes = /* @__PURE__ */ new Map();
+	#stateQueued = false;
+	constructor(host, bridge) {
+		this.host = host;
+		this.#bridge = bridge;
+		host.onChange(() => this.#queueState());
+		this.#queueState();
+	}
+	#queueState() {
+		if (this.#stateQueued) return;
+		this.#stateQueued = true;
+		queueMicrotask(() => {
+			this.#stateQueued = false;
+			this.#bridge.post({
+				op: "state",
+				states: this.host.states,
+				stats: this.host.stats
+			});
+		});
+	}
+	postState() {
+		this.#queueState();
+	}
+	receive(m) {
+		switch (m.op) {
+			case "reply": {
+				const c = this.#calls.get(m.call);
+				if (!c) return;
+				this.#calls.delete(m.call);
+				if (m.ok) c.resolve(m.value);
+				else c.reject(Object.assign(new Error(m.error?.message ?? "failed"), { name: m.error?.name ?? "Error" }));
+				return;
+			}
+			case "lost":
+				this.#remotes.get(m.bid)?.lost();
+				return;
+			case "detach":
+				this.host.detach(m.slot).then(() => this.#bridge.post({
+					op: "result",
+					req: m.req,
+					ok: true
+				}));
+				return;
+			case "attach":
+				this.#attach(m);
+				return;
+		}
+	}
+	async #attach(m) {
+		const opts = {
+			slot: m.slot,
+			speed: m.speed
+		};
+		if (m.key) {
+			let b;
+			try {
+				b = await this.#bridge.openLocal?.(m.key);
+			} catch {}
+			if (!b) return this.#bridge.post({
+				op: "result",
+				req: m.req,
+				ok: false,
+				retry: true,
+				error: "the worker cannot open it"
+			});
+			try {
+				const slot = await this.host.attach(b, opts);
+				this.host.setRuns(slot, "worker");
+				this.#bridge.post({
+					op: "result",
+					req: m.req,
+					ok: true,
+					slot
+				});
+			} catch (e) {
+				this.#bridge.post({
+					op: "result",
+					req: m.req,
+					ok: false,
+					retry: true,
+					error: e.message
+				});
+			}
+			return;
+		}
+		const bid = m.bid;
+		const r = new RemoteUsbBackend(bid, m.info, this.#calls, () => this.#nextCall++, (x) => this.#bridge.post(x));
+		this.#remotes.set(bid, r);
+		try {
+			const slot = await this.host.attach(r, opts);
+			this.host.setRuns(slot, "owner");
+			const off = this.host.onChange((st) => {
+				if (st.slot === slot && this.host.backend(slot) !== r) {
+					off();
+					this.#remotes.delete(bid);
+					this.#bridge.post({
+						op: "forget",
+						bid
+					});
+				}
+			});
+			this.#bridge.post({
+				op: "result",
+				req: m.req,
+				ok: true,
+				slot
+			});
+		} catch (e) {
+			this.#remotes.delete(bid);
+			this.#bridge.post({
+				op: "forget",
+				bid
+			});
+			this.#bridge.post({
+				op: "result",
+				req: m.req,
+				ok: false,
+				error: e.message
+			});
+		}
+	}
+	shutdown() {
+		this.host.shutdown();
+		for (const c of this.#calls.values()) c.reject(Object.assign(/* @__PURE__ */ new Error("the machine has ended"), { name: "AbortError" }));
+		this.#calls.clear();
+	}
+};
+const EMPTY_STATS = {
+	ports: 0,
+	probed: false,
+	attached: 0,
+	transfers: 0,
+	bytesIn: 0,
+	bytesOut: 0
+};
+var UsbRemote = class {
+	ports;
+	#post;
+	#log;
+	#states;
+	#stats = EMPTY_STATS;
+	#listeners = /* @__PURE__ */ new Set();
+	#reqs = /* @__PURE__ */ new Map();
+	#nextReq = 1;
+	#nextBid = 1;
+	#backends = /* @__PURE__ */ new Map();
+	#bySlot = /* @__PURE__ */ new Map();
+	#closed = false;
+	constructor(ports, post, log) {
+		this.ports = Math.max(1, Math.min(8, Math.floor(ports)));
+		this.#post = post;
+		this.#log = log ?? ((m) => console.error(m));
+		this.#states = Array.from({ length: this.ports }, (_, slot) => ({
+			slot,
+			attached: false,
+			info: void 0,
+			phase: "empty",
+			speed: void 0,
+			configuration: 0,
+			claimed: [],
+			hidden: [],
+			runs: "inline",
+			error: void 0,
+			transfers: 0,
+			bytesIn: 0,
+			bytesOut: 0,
+			resets: 0
+		}));
+	}
+	get probed() {
+		return this.#stats.probed;
+	}
+	get stats() {
+		return { ...this.#stats };
+	}
+	state(slot) {
+		const s = this.#states[slot];
+		if (!s) throw new RangeError(`usb: no slot ${slot} (the guest has ${this.ports})`);
+		return {
+			...s,
+			claimed: [...s.claimed],
+			hidden: [...s.hidden]
+		};
+	}
+	get states() {
+		return this.#states.map((_, i) => this.state(i));
+	}
+	onChange(listener) {
+		this.#listeners.add(listener);
+		return () => this.#listeners.delete(listener);
+	}
+	slotOf(backend) {
+		for (const [slot, b] of this.#bySlot) if (b === backend) return slot;
+		return -1;
+	}
+	#request(m) {
+		const req = this.#nextReq++;
+		return new Promise((resolve) => {
+			this.#reqs.set(req, resolve);
+			this.#post({
+				...m,
+				req
+			});
+		});
+	}
+	async attach(backend, opts = {}) {
+		if (this.#closed) throw new Error("usb: the machine has ended");
+		if (this.slotOf(backend) >= 0 || [...this.#backends.values()].some((x) => x.b === backend)) throw new Error("usb: this backend is attached already");
+		const base = {
+			op: "attach",
+			slot: opts.slot,
+			speed: opts.speed,
+			info: backend.info
+		};
+		let key;
+		try {
+			key = await backend.workerKey?.();
+		} catch {}
+		if (key) {
+			const r = await this.#request({
+				...base,
+				key
+			});
+			if (r.ok) {
+				this.#bySlot.set(r.slot, backend);
+				return r.slot;
+			}
+			if (!r.retry) throw new Error(r.error ?? "usb: attach failed");
+			this.#log(`[usb] the kernel's worker could not open ${backend.info?.label ?? "the device"} (${r.error}); it runs on this thread`);
+		}
+		const bid = this.#nextBid++;
+		const entry = { b: backend };
+		this.#backends.set(bid, entry);
+		entry.unlisten = backend.listen?.(() => this.#post({
+			op: "lost",
+			bid
+		}));
+		const r = await this.#request({
+			...base,
+			bid
+		});
+		if (!r.ok) {
+			this.#forget(bid);
+			throw new Error(r.error ?? "usb: attach failed");
+		}
+		this.#bySlot.set(r.slot, backend);
+		return r.slot;
+	}
+	async detach(slot) {
+		await this.#request({
+			op: "detach",
+			slot
+		});
+		this.#bySlot.delete(slot);
+	}
+	#forget(bid) {
+		const e = this.#backends.get(bid);
+		if (!e) return;
+		e.unlisten?.();
+		this.#backends.delete(bid);
+		for (const [slot, b] of this.#bySlot) if (b === e.b) this.#bySlot.delete(slot);
+	}
+	receive(m) {
+		switch (m.op) {
+			case "result": {
+				const r = this.#reqs.get(m.req);
+				this.#reqs.delete(m.req);
+				r?.(m);
+				return;
+			}
+			case "forget":
+				this.#forget(m.bid);
+				return;
+			case "state": {
+				this.#stats = m.stats;
+				const before = this.#states;
+				this.#states = m.states;
+				for (const st of m.states) {
+					const old = before[st.slot];
+					if (old && !old.attached && !st.attached) continue;
+					if (!st.attached) this.#bySlot.delete(st.slot);
+					if (old && JSON.stringify({
+						...old,
+						transfers: 0,
+						bytesIn: 0,
+						bytesOut: 0
+					}) === JSON.stringify({
+						...st,
+						transfers: 0,
+						bytesIn: 0,
+						bytesOut: 0
+					})) continue;
+					for (const l of this.#listeners) try {
+						l(this.state(st.slot));
+					} catch {}
+				}
+				return;
+			}
+			case "call":
+				this.#run(m);
+				return;
+		}
+	}
+	async #run(m) {
+		const e = this.#backends.get(m.bid);
+		const reply = (r) => {
+			const msg = {
+				op: "reply",
+				call: m.call,
+				...r
+			};
+			this.#post(msg, usbTransfer(msg));
+		};
+		const fn = e && REMOTE_METHODS.includes(m.method) ? e.b[m.method] : void 0;
+		if (!fn) return reply({
+			ok: false,
+			error: {
+				name: "NotSupportedError",
+				message: `${m.method} is not available`
+			}
+		});
+		try {
+			reply({
+				ok: true,
+				value: copyResult(await fn.apply(e.b, m.args))
+			});
+		} catch (err) {
+			reply({
+				ok: false,
+				error: {
+					name: err?.name ?? "Error",
+					message: err?.message ?? String(err)
+				}
+			});
+		}
+	}
+	shutdown() {
+		this.#closed = true;
+		for (const bid of [...this.#backends.keys()]) this.#forget(bid);
+		for (const r of this.#reqs.values()) r({
+			op: "result",
+			req: 0,
+			ok: false,
+			error: "usb: the machine has ended"
+		});
+		this.#reqs.clear();
+	}
+};
+function copyResult(v) {
+	if (!v || typeof v !== "object") return v;
+	const r = v;
+	const out = { ...v };
+	if (r.data) out.data = r.data.slice();
+	if (r.packets) out.packets = r.packets.map((p) => p.data ? {
+		...p,
+		data: p.data.slice()
+	} : { ...p });
+	return out;
+}
 const TTY_PORT = 1022;
 const TTY_VERSION = 1;
 const TTY_MAX_WRITE = 4096;
@@ -1550,7 +6252,7 @@ var PtyError = class extends Error {
 		this.code = code;
 	}
 };
-function u16(v, what) {
+function u16$1(v, what) {
 	const n = v ?? 0;
 	if (!Number.isInteger(n) || n < 0 || n > 65535) throw new RangeError(`kwtty: ${what} ${v} is not an integer from 0 to 65535`);
 	return n;
@@ -1569,10 +6271,10 @@ function encodeTtyFrame(type, payload = EMPTY$2, flags = 0) {
 function sizeBytes(s) {
 	const b = /* @__PURE__ */ new Uint8Array(8);
 	const dv = new DataView(b.buffer);
-	dv.setUint16(0, u16(s.rows, "rows"), true);
-	dv.setUint16(2, u16(s.cols, "cols"), true);
-	dv.setUint16(4, u16(s.xpixel, "xpixel"), true);
-	dv.setUint16(6, u16(s.ypixel, "ypixel"), true);
+	dv.setUint16(0, u16$1(s.rows, "rows"), true);
+	dv.setUint16(2, u16$1(s.cols, "cols"), true);
+	dv.setUint16(4, u16$1(s.xpixel, "xpixel"), true);
+	dv.setUint16(6, u16$1(s.ypixel, "ypixel"), true);
 	return b;
 }
 function encodeTtyResize(s) {
@@ -2335,7 +7037,7 @@ const SKIP_RESPONSE = /* @__PURE__ */ new Set([
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const REASON = /^[\t\x20-\x7e\x80-\xff]*$/;
 const EMPTY$1 = /* @__PURE__ */ new Uint8Array(0);
-const noop = () => {};
+const noop$1 = () => {};
 const malformed = (what) => /* @__PURE__ */ new TypeError(`fetchOver: malformed response: ${what}`);
 function latin1$1(b) {
 	let s = "";
@@ -2479,7 +7181,7 @@ async function fetchOver(connect, input, init) {
 	head += "Connection: close\r\n\r\n";
 	const headBytes = latin1Bytes(head);
 	if (signal.aborted) throw signalReason(signal);
-	let onConnectAbort = noop;
+	let onConnectAbort = noop$1;
 	const aborted = new Promise((_, reject) => {
 		onConnectAbort = () => reject(signalReason(signal));
 		signal.addEventListener("abort", onConnectAbort, { once: true });
@@ -2490,9 +7192,9 @@ async function fetchOver(connect, input, init) {
 		duplex = await Promise.race([pending, aborted]);
 	} catch (e) {
 		pending.then((d) => {
-			d.writable.abort(e).catch(noop);
-			d.readable.cancel(e).catch(noop);
-		}, noop);
+			d.writable.abort(e).catch(noop$1);
+			d.readable.cancel(e).catch(noop$1);
+		}, noop$1);
 		throw e;
 	} finally {
 		signal.removeEventListener("abort", onConnectAbort);
@@ -2504,15 +7206,15 @@ async function fetchOver(connect, input, init) {
 	let finished = false;
 	let uploadDone = false;
 	let source;
-	let failBody = noop;
+	let failBody = noop$1;
 	const finish = (error) => {
 		if (finished) return;
 		finished = true;
 		signal.removeEventListener("abort", onAbort);
-		source?.cancel(error).catch(noop);
-		if (error === void 0 && uploadDone) writer.close().catch(noop);
-		else writer.abort(error).catch(noop);
-		reader.cancel(error).catch(noop);
+		source?.cancel(error).catch(noop$1);
+		if (error === void 0 && uploadDone) writer.close().catch(noop$1);
+		else writer.abort(error).catch(noop$1);
+		reader.cancel(error).catch(noop$1);
 	};
 	const fail = (e) => {
 		if (finished) return;
@@ -2531,7 +7233,7 @@ async function fetchOver(connect, input, init) {
 			}
 			if (bodyStream) {
 				source = bodyStream.getReader();
-				if (finished) source.cancel(failure).catch(noop);
+				if (finished) source.cancel(failure).catch(noop$1);
 				for (;;) {
 					let r;
 					try {
@@ -2666,7 +7368,7 @@ async function fetchOver(connect, input, init) {
 			}
 		},
 		cancel: (reason) => {
-			failBody = noop;
+			failBody = noop$1;
 			finish(reason ?? new DOMException("The response body was cancelled", "AbortError"));
 		}
 	}, { highWaterMark: 0 });
@@ -3306,18 +8008,84 @@ var Connection = class {
 		}
 	}
 };
+function dirId(a) {
+	return a?.type === "dir" && a.ino !== void 0 && a.ino !== 0 && a.ino !== 0n ? `${a.dev ?? 0}:${a.ino}` : "";
+}
 function fileOf(f) {
 	if (f.stale) throw new FsError("ESTALE", `${f.path}: the file open before the snapshot is gone`);
 	return f.file;
 }
 const big = (v) => v === void 0 ? void 0 : String(v);
 const unbig = (v) => v === void 0 ? void 0 : BigInt(v);
+const PATH_OPS = /* @__PURE__ */ new Set([
+	Twalk,
+	Tlopen,
+	Tlcreate,
+	Tmkdir,
+	Tsymlink,
+	Tlink,
+	Treadlink,
+	Tgetattr,
+	Tsetattr,
+	Treaddir,
+	Tremove,
+	Tunlinkat,
+	Trename,
+	Trenameat
+]);
+const SWAP_OPS = /* @__PURE__ */ new Set([
+	Tremove,
+	Tunlinkat,
+	Trename,
+	Trenameat
+]);
+var PathGate = class {
+	#shared = 0;
+	#alone = false;
+	#waiting = [];
+	enter(alone, state) {
+		if (!this.#waiting.length && !this.#alone && !(alone && this.#shared)) {
+			if (alone) this.#alone = true;
+			else this.#shared++;
+			return true;
+		}
+		return new Promise((go) => {
+			const w = {
+				alone,
+				go
+			};
+			this.#waiting.push(w);
+			state.cancel = () => {
+				state.cancel = void 0;
+				const i = this.#waiting.indexOf(w);
+				if (i < 0) return;
+				this.#waiting.splice(i, 1);
+				go(false);
+				this.#wake();
+			};
+		});
+	}
+	leave(alone) {
+		if (alone) this.#alone = false;
+		else this.#shared--;
+		this.#wake();
+	}
+	#wake() {
+		for (let w = this.#waiting[0]; w && !this.#alone && !(w.alone && this.#shared); w = this.#waiting[0]) {
+			this.#waiting.shift();
+			if (w.alone) this.#alone = true;
+			else this.#shared++;
+			w.go(true);
+		}
+	}
+};
 var Session = class {
 	exp;
 	#fs;
 	#fids = /* @__PURE__ */ new Map();
 	#msize;
 	#pending = /* @__PURE__ */ new Map();
+	#gate = new PathGate();
 	#destroyed = false;
 	constructor(exp, msize) {
 		this.exp = exp;
@@ -3342,6 +8110,7 @@ var Session = class {
 				ino: String(f.open.ino)
 			} } : {},
 			...f.file && (f.orphan || !f.open) || f.stale ? { orphan: true } : {},
+			...f.pathGone ? { gone: true } : {},
 			...f.dir ? { dir: f.dir.map((e) => ({
 				name: e.name,
 				type: e.type,
@@ -3351,11 +8120,26 @@ var Session = class {
 		}));
 	}
 	async restore(saved) {
+		const seen = /* @__PURE__ */ new Map();
+		const idAt = (p) => {
+			let id = seen.get(p);
+			if (!id) seen.set(p, id = (async () => this.#fs.getattr(p))().then((a) => a.type === "dir" ? dirId(a) : void 0, () => void 0));
+			return id;
+		};
+		const idsOf = async (s) => {
+			const dirs = ["/"];
+			const end = s.type === "dir" ? s.path.length : s.path.lastIndexOf("/");
+			for (let at = s.path.indexOf("/", 1); at > 0 && at < end; at = s.path.indexOf("/", at + 1)) dirs.push(s.path.slice(0, at));
+			if (end > 0 && s.path !== "/") dirs.push(s.path.slice(0, end));
+			const ids = await Promise.all(dirs.map(idAt));
+			return ids.every((id) => id !== void 0) ? ids : void 0;
+		};
 		await Promise.all(saved.map(async (s) => {
 			const f = {
 				path: s.path,
 				type: s.type,
 				chain: Promise.resolve(),
+				ids: [],
 				...s.dir ? { dir: s.dir.map((e) => ({
 					name: e.name,
 					type: e.type,
@@ -3365,7 +8149,17 @@ var Session = class {
 			};
 			this.#fids.set(s.fid, f);
 			if (s.orphan) f.stale = true;
-			if (!s.open) return;
+			if (s.gone) f.pathGone = true;
+			else {
+				const t = this.exp.timeout;
+				let timer;
+				const ids = await (t > 0 ? Promise.race([idsOf(s), new Promise((r) => timer = setTimeout(() => r(void 0), t))]) : idsOf(s));
+				clearTimeout(timer);
+				if (ids) f.ids = ids;
+				else f.pathGone = true;
+			}
+			if (s.open && f.pathGone) f.stale = true;
+			if (!s.open || f.pathGone) return;
 			const o = s.open;
 			let file;
 			let late = false;
@@ -3408,6 +8202,19 @@ var Session = class {
 	#orphan(path) {
 		for (const f of this.#fids.values()) if (f.file && f.path === path) f.orphan = true;
 	}
+	#invalidate(path, id = "") {
+		for (const f of this.#fids.values()) if (under(f.path, path) || id && f.ids.includes(id)) f.pathGone = true;
+	}
+	async #remove(path, isDir) {
+		const remove = this.#need("remove");
+		const id = dirId(await this.#fs.getattr(path));
+		await remove(path, isDir);
+		this.#orphan(path);
+		this.#invalidate(path, id);
+	}
+	#fresh(f) {
+		if (f.pathGone) throw new FsError("ESTALE", `${f.path}: the directory it named is gone`);
+	}
 	#log(msg) {
 		this.exp.server.log(`[9p] ${this.exp.name}: ${msg}`);
 	}
@@ -3415,7 +8222,9 @@ var Session = class {
 		if (this.#destroyed) return;
 		this.#destroyed = true;
 		for (const p of this.#pending.values()) {
+			p.dead = true;
 			clearTimeout(p.timer);
+			p.cancel?.();
 			p.resolve(null);
 		}
 		this.#pending.clear();
@@ -3428,6 +8237,7 @@ var Session = class {
 		p.dead = true;
 		clearTimeout(p.timer);
 		this.#pending.delete(tag);
+		p.cancel?.();
 		p.resolve(null);
 	}
 	#closeFile(f) {
@@ -3455,6 +8265,7 @@ var Session = class {
 				if (state.dead) return;
 				state.dead = true;
 				this.#pending.delete(tag);
+				state.cancel?.();
 				this.#log(`${MSG_NAMES[type] ?? type}: the handler did not answer within ${timeout} ms; the guest gets ETIMEDOUT`);
 				resolve(errorReply(tag, ERRNO$1.ETIMEDOUT));
 			}, timeout);
@@ -3478,6 +8289,7 @@ var Session = class {
 	}
 	#dir(n) {
 		const f = this.#fid(n);
+		this.#fresh(f);
 		if (f.type !== "dir") throw new FsError("ENOTDIR");
 		return f;
 	}
@@ -3504,10 +8316,26 @@ var Session = class {
 		}
 		return opened;
 	}
-	#renamed(from, to) {
-		for (const f of this.#fids.values()) if (under(f.path, from)) f.path = to + f.path.slice(from.length);
+	#renamed(from, to, id, above) {
+		const depth = from.split("/").length - 1;
+		for (const f of this.#fids.values()) if (under(f.path, from)) {
+			f.path = to + f.path.slice(from.length);
+			f.ids = [...above, ...f.ids.slice(depth)];
+		} else if (id && f.ids.includes(id)) f.pathGone = true;
 	}
 	async #handle(type, r, state) {
+		if (!PATH_OPS.has(type)) return this.#run(type, r, state);
+		const alone = SWAP_OPS.has(type);
+		const entered = this.#gate.enter(alone, state);
+		if (entered !== true && !await entered) throw new FsError("EINTR");
+		state.cancel = void 0;
+		try {
+			return await this.#run(type, r, state);
+		} finally {
+			this.#gate.leave(alone);
+		}
+	}
+	async #run(type, r, state) {
 		const fs = this.#fs;
 		if (this.exp.readOnly) {
 			const flags = type === Tlopen ? new DataView(r.buf.buffer, r.buf.byteOffset).getUint32(11, true) : 0;
@@ -3539,14 +8367,17 @@ var Session = class {
 				if (!state.dead) this.#fids.set(fid, {
 					path: "/",
 					type: "dir",
-					chain: Promise.resolve()
+					chain: Promise.resolve(),
+					ids: [dirId(a)]
 				});
 				return new Writer(20).qid(qidOf("/", a));
 			}
 			case Twalk: {
 				const fid = r.u32(), newfid = r.u32(), n = r.u16();
 				const f = this.#fid(fid);
+				this.#fresh(f);
 				let path = f.path, ftype = f.type;
+				const ids = [...f.ids];
 				const qids = [];
 				for (let i = 0; i < n; i++) {
 					let a;
@@ -3555,6 +8386,8 @@ var Session = class {
 						if (ftype !== "dir") throw new FsError("ENOTDIR");
 						const next = name === ".." ? parent(path) : (checkName$1(name), join(path, name));
 						a = await fs.getattr(next);
+						if (name !== "..") a.type === "dir" && ids.push(dirId(a));
+						else if (path !== "/") ids.pop();
 						path = next;
 					} catch (e) {
 						if (i === 0) throw e;
@@ -3569,7 +8402,8 @@ var Session = class {
 					this.#fids.set(newfid, {
 						path,
 						type: ftype,
-						chain: old?.chain ?? Promise.resolve()
+						chain: old?.chain ?? Promise.resolve(),
+						ids
 					});
 				}
 				const w = new Writer(9 + 13 * qids.length).u16(qids.length);
@@ -3586,8 +8420,8 @@ var Session = class {
 				await this.#ordered(f, () => file?.close?.());
 				if (type === Tremove) {
 					if (f.path === "/") throw new FsError("EBUSY");
-					await this.#need("remove")(f.path, f.type === "dir");
-					this.#orphan(f.path);
+					this.#fresh(f);
+					await this.#remove(f.path, f.type === "dir");
 				}
 				return new Writer(HDR$2);
 			}
@@ -3598,9 +8432,11 @@ var Session = class {
 			}
 			case Tlopen: {
 				const f = this.#fid(r.u32());
+				this.#fresh(f);
 				const flags = r.u32();
 				const write = (flags & O_ACCMODE) !== 0;
 				let a = await fs.getattr(f.path);
+				if (a.type === "dir" !== (f.type === "dir")) throw new FsError("ESTALE", `${f.path}: ${a.type === "dir" ? "a directory now" : "no longer a directory"}`);
 				f.type = a.type;
 				if (a.type === "file") {
 					const truncate = (flags & O_TRUNC) !== 0;
@@ -3671,47 +8507,67 @@ var Session = class {
 				else await this.#need("symlink", "EOPNOTSUPP")(path, r.name());
 				return new Writer(20).qid(qidOf(path, await fs.getattr(path)));
 			}
-			case Tlink: throw new FsError("EPERM", "no hard links");
+			case Tlink: {
+				const d = this.#dir(r.u32());
+				const f = this.#fid(r.u32());
+				const name = r.name();
+				checkName$1(name);
+				if (f.stale) throw new FsError("ESTALE", `${f.path}: the file open before the snapshot is gone`);
+				this.#fresh(f);
+				if (f.type !== "file") throw new FsError("EPERM", `a hard link to a ${f.type}`);
+				await this.#need("link", "EPERM")(f.path, join(d.path, name));
+				return new Writer(HDR$2);
+			}
 			case Tmknod: throw new FsError("EOPNOTSUPP");
 			case Tunlinkat: {
 				const f = this.#dir(r.u32());
 				const name = r.name();
 				const flags = r.u32();
 				checkName$1(name);
-				await this.#need("remove")(join(f.path, name), !!(flags & AT_REMOVEDIR));
-				this.#orphan(join(f.path, name));
+				await this.#remove(join(f.path, name), !!(flags & AT_REMOVEDIR));
 				return new Writer(HDR$2);
 			}
 			case Trenameat:
 			case Trename: {
-				let from, to;
+				let from, to, above;
 				if (type === Trenameat) {
 					const od = this.#dir(r.u32()), oname = r.name(), nd = this.#dir(r.u32()), nname = r.name();
 					checkName$1(oname);
 					checkName$1(nname);
 					from = join(od.path, oname);
 					to = join(nd.path, nname);
+					above = [...nd.ids];
 				} else {
 					const f = this.#fid(r.u32()), d = this.#dir(r.u32()), name = r.name();
 					checkName$1(name);
+					this.#fresh(f);
 					from = f.path;
 					to = join(d.path, name);
+					above = [...d.ids];
 				}
 				if (from === "/" || under(to, from) && to !== from) throw new FsError(from === "/" ? "EBUSY" : "EINVAL");
 				if (from !== to) {
-					await this.#need("rename")(from, to);
-					this.#orphan(to);
-					this.#renamed(from, to);
+					const rename = this.#need("rename");
+					const was = await fs.getattr(from);
+					const over = await (async () => fs.getattr(to))().catch(() => void 0);
+					await rename(from, to);
+					if (!(was.ino !== void 0 && was.ino === over?.ino && was.dev === over.dev)) {
+						this.#orphan(to);
+						this.#invalidate(to, dirId(over));
+					}
+					this.#renamed(from, to, dirId(was), above);
 				}
 				return new Writer(HDR$2);
 			}
 			case Treadlink: {
 				const f = this.#fid(r.u32());
+				this.#fresh(f);
 				return new Writer().str(await this.#need("readlink", "EINVAL")(f.path));
 			}
 			case Tgetattr: {
 				const f = this.#fid(r.u32());
 				const file = fileOf(f);
+				if (!file?.getattr) this.#fresh(f);
 				const a = file?.getattr ? await file.getattr() : await fs.getattr(f.path);
 				const size = a.size ?? 0;
 				const perm = a.mode ?? (a.type === "dir" ? 493 : a.type === "symlink" ? 511 : 420);
@@ -3741,6 +8597,7 @@ var Session = class {
 				if (valid & 16) attr.atimeMs = valid & 128 ? as * 1e3 + an / 1e6 : Date.now();
 				if (valid & 32) attr.mtimeMs = valid & 256 ? ms * 1e3 + mn / 1e6 : Date.now();
 				const file = fileOf(f);
+				if (!file?.setattr) this.#fresh(f);
 				if (Object.keys(attr).length) await this.#ordered(f, () => file?.setattr ? file.setattr(attr) : this.#need("setattr")(f.path, attr));
 				return new Writer(HDR$2);
 			}
@@ -3748,6 +8605,7 @@ var Session = class {
 				const f = this.#fid(r.u32());
 				const offset = r.u64(), count = r.u32();
 				if (f.type !== "dir") throw new FsError("ENOTDIR");
+				this.#fresh(f);
 				if (offset === 0 || !f.dir) f.dir = [
 					{
 						name: ".",
@@ -4358,7 +9216,7 @@ var MountTable = class {
 	}
 	snapshotBlocker(keep = false) {
 		if (this.#boot) return "createKernel's mounts are still being mounted";
-		if (!keep && this.#mounts.size) return `host file systems are mounted (${[...this.#mounts.keys()].join(", ")}); unmount them first (only an inline instance's snapshot keeps them)`;
+		if (!keep && this.#mounts.size) return `host file systems are mounted (${[...this.#mounts.keys()].join(", ")}); unmount them first, or take it with commit (a worker's snapshot keeps them only then)`;
 		for (const h of this.#mounts.values()) if (h.state !== "mounted") return `${h.path} is being ${h.state === "mounting" ? "mounted" : "unmounted"}`;
 	}
 	snapshotBusy() {
@@ -8561,6 +13419,14 @@ const GUEST_COLOUR = {
 	matrix: "smpte170m",
 	fullRange: false
 };
+const CAMERA_WHY = /* @__PURE__ */ new Set([
+	"off",
+	"query",
+	"not dequeued",
+	"writable",
+	"no id",
+	"layout"
+]);
 const CLOSED_KEPT$1 = 8;
 function vp9Level(w, h) {
 	const s = w * h;
@@ -8648,7 +13514,7 @@ function vp9Quantizer(qindex) {
 	for (let q = 1; q < 64; q++) if (Math.abs(VP9_QINDEX[q] - qindex) < Math.abs(VP9_QINDEX[best] - qindex)) best = q;
 	return best;
 }
-const u32 = (b, off) => new DataView(b.data.buffer, b.data.byteOffset, b.data.byteLength).getUint32(off, true);
+const u32$1 = (b, off) => new DataView(b.data.buffer, b.data.byteOffset, b.data.byteLength).getUint32(off, true);
 function vp9Encoder() {
 	return {
 		config: (w, h) => ({ codec: `vp09.00.${vp9Level(w, h)}.08` }),
@@ -8659,8 +13525,8 @@ function vp9Encoder() {
 			if (!pic) throw new Error("no picture parameters");
 			if (pic.size < 100) throw new Error(`picture parameters of ${pic.size} bytes (at least 100)`);
 			if (seq && seq.size < 28) throw new Error(`sequence parameters of ${seq.size} bytes (at least 28)`);
-			const srcWidth = u32(pic, 0), srcHeight = u32(pic, 4);
-			let width = u32(pic, 8), height = u32(pic, 12);
+			const srcWidth = u32$1(pic, 0), srcHeight = u32$1(pic, 4);
+			let width = u32$1(pic, 8), height = u32$1(pic, 12);
 			if (!width || !height) width = srcWidth, height = srcHeight;
 			for (const v of [
 				srcWidth,
@@ -8668,7 +13534,7 @@ function vp9Encoder() {
 				width,
 				height
 			]) if (!(v >= 1 && v <= 16384)) throw new Error(`a frame of ${srcWidth}x${srcHeight} encoded as ${width}x${height}`);
-			const refFlags = u32(pic, 56), picFlags = u32(pic, 60);
+			const refFlags = u32$1(pic, 56), picFlags = u32$1(pic, 60);
 			return {
 				width,
 				height,
@@ -8677,8 +13543,8 @@ function vp9Encoder() {
 				key: (picFlags & 1) === 0 || (refFlags & 1) === 1,
 				show: (picFlags & 2) !== 0,
 				qindex: pic.data[65],
-				bitrate: seq ? u32(seq, 20) : 0,
-				intraPeriod: seq ? u32(seq, 24) : 0
+				bitrate: seq ? u32$1(seq, 20) : 0,
+				intraPeriod: seq ? u32$1(seq, 24) : 0
 			};
 		},
 		options: (params, mode) => mode === "cqp" && params.qindex !== null ? { vp9: { quantizer: vp9Quantizer(params.qindex) } } : {}
@@ -8749,6 +13615,10 @@ function encodeStats() {
 		decoded: 0,
 		black: 0,
 		keptBytes: 0,
+		camera: 0,
+		cameraFrames: 0,
+		cameraFallbacks: {},
+		frameMs: 0,
 		failed: 0,
 		errors: 0,
 		reclaims: 0,
@@ -8894,13 +13764,24 @@ var VaEncoders = class {
 	}
 	enc(m, bin) {
 		const st = this.#h.stats;
-		st.pictures++;
 		const pic = Number(m.pic), surface = Number(m.surface);
 		if (!(pic > 0) || !Number.isSafeInteger(pic)) throw new Error(`a bad picture id ${m.pic}`);
 		const c = this.#ctxs.get(Number(m.ctx));
+		const src = m.src && typeof m.src === "object" ? m.src : {};
+		let cam = null;
+		if (src.camera !== void 0 && c && !c.closing) {
+			const r = this.#camera(src.camera);
+			if (typeof r === "string") {
+				st.cameraFallbacks[r] = (st.cameraFallbacks[r] ?? 0) + 1;
+				return r;
+			}
+			cam = r;
+		}
+		st.pictures++;
 		const fail = (why) => {
 			st.failed++;
 			if (c) c.info.failed++;
+			if (cam?.kind === "frame") cam.frame.close();
 			this.#notice({
 				ev: "coded",
 				pic,
@@ -8955,9 +13836,17 @@ var VaEncoders = class {
 			seq: 0,
 			t0: now$1()
 		};
-		const src = m.src && typeof m.src === "object" ? m.src : {};
 		try {
-			if (src.pixels) {
+			if (cam) {
+				job.input = cam;
+				job.ready = true;
+				cam = null;
+				st.camera++;
+			} else if (src.pixels) {
+				if (typeof src.why === "string" && src.why !== "host") {
+					const why = CAMERA_WHY.has(src.why) ? src.why : "other";
+					st.cameraFallbacks[why] = (st.cameraFallbacks[why] ?? 0) + 1;
+				}
 				const p = src.pixels, w = Number(p.width), hh = Number(p.height), pitch = Number(p.pitch), gen = Number(p.gen);
 				if (!(Number.isInteger(w) && Number.isInteger(hh) && Number.isInteger(pitch) && w > 0 && hh > 0 && w <= 16384 && hh <= 16384 && pitch >= w && pitch <= 65536)) throw new Error(`pixels of a bad layout (${p.width}x${p.height}, pitch ${p.pitch})`);
 				const n = pitch * hh + pitch * (hh + 1 >> 1);
@@ -9017,6 +13906,33 @@ var VaEncoders = class {
 		const due = this.#due();
 		this.#pump(c);
 		for (const what of due) this.#inject(c, what);
+	}
+	#camera(sc) {
+		if (!this.#h.camera) return "not kept here";
+		const w = Number(sc?.width), h = Number(sc?.height);
+		if (!(Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0 && w <= 16384 && h <= 16384)) return "size";
+		const e = this.#h.camera(sc?.id, w, h);
+		if (typeof e === "string") return e;
+		if (e.data.length !== w * h + w * (h + 1 >> 1)) return "size";
+		const vf = e.frame, cs = vf?.colorSpace, vr = vf?.visibleRect;
+		if (vf && cs && cs.matrix === GUEST_COLOUR.matrix && cs.primaries === GUEST_COLOUR.primaries && cs.transfer === GUEST_COLOUR.transfer && cs.fullRange === false && (!vr || vr.width === w && vr.height === h)) try {
+			const frame = vf.clone();
+			this.#h.stats.cameraFrames++;
+			return {
+				kind: "frame",
+				frame,
+				width: w,
+				height: h
+			};
+		} catch {}
+		return {
+			kind: "nv12",
+			data: e.data,
+			pitch: w,
+			uv: w * h,
+			width: w,
+			height: h
+		};
 	}
 	#misc(bufs, params) {
 		const rc = {};
@@ -9160,7 +14076,9 @@ var VaEncoders = class {
 			job.seq = ++c.seq;
 			job.ts = c.tsNext;
 			c.tsNext += dur;
+			const tf = now$1();
 			frame = this.#frame(job, dur);
+			this.#h.stats.frameMs += now$1() - tf;
 			const keyFrame = job.params.key || c.needKey;
 			c.needKey = false;
 			c.inflight.set(job.ts, job);
@@ -11114,7 +16032,7 @@ function vp9Adapter(profile, conservative = false) {
 	};
 }
 const VA_PORT = 1024;
-const VERSION = 4;
+const VERSION = 5;
 const MAX_FRAME$1 = 64 << 20;
 const HISTORY_MAX = 64 << 20;
 const HELD_MS = 100;
@@ -11150,9 +16068,9 @@ function prepareVa(opt, vsock, log) {
 	}
 	return { opts: opt === true ? {} : { ...opt } };
 }
-function startVa(prep, vsock, log, gpu) {
+function startVa(prep, vsock, log, gpu, camera) {
 	if (!prep || !vsock) return void 0;
-	return new VaHost(vsock, prep.opts, log, gpu);
+	return new VaHost(vsock, prep.opts, log, gpu, camera);
 }
 const CODECS = [
 	{
@@ -11403,7 +16321,8 @@ var VaSession = class {
 					support: {}
 				};
 			},
-			source: (pic, surface, use) => this.#encSource(pic, surface, use)
+			source: (pic, surface, use) => this.#encSource(pic, surface, use),
+			camera: shared.camera && opts.camera !== false ? (id, w, h) => shared.camera.take(id, w, h) : void 0
 		});
 	}
 	feed(bytes) {
@@ -11502,7 +16421,9 @@ var VaSession = class {
 					maxWidth: this.#maxW,
 					maxHeight: this.#maxH,
 					export: !!this.#shared.gpu,
-					encode: this.#enc ? st.encodeModes : {}
+					put: !!this.#shared.gpu,
+					encode: this.#enc ? st.encodeModes : {},
+					camera: !!(this.#enc && this.#shared.camera && this.#opts.camera !== false)
 				});
 			}
 			case "ctx":
@@ -11516,10 +16437,11 @@ var VaSession = class {
 				return;
 			}
 			case "dec": return this.#decode(m, bin);
-			case "enc":
+			case "enc": {
+				let refused;
 				try {
 					if (!this.#enc) throw new Error("no VideoEncoder on this host");
-					this.#enc.enc(m, bin);
+					refused = this.#enc.enc(m, bin);
 				} catch (e) {
 					this.#out({
 						ev: "coded",
@@ -11528,7 +16450,8 @@ var VaSession = class {
 					});
 					this.#log(`[host] va: enc: ${why(e)}`);
 				}
-				return;
+				return this.#reply(m.r, refused ? { err: refused } : {});
+			}
 			case "wait": {
 				const w = this.#pics.get(m.pic);
 				const p = w?.from !== void 0 && w.state === "pending" ? this.#pic(w.from) : w;
@@ -11555,6 +16478,7 @@ var VaSession = class {
 				}
 				return;
 			case "export": return this.#reply(m.r, await this.#export(m));
+			case "put": return this.#reply(m.r, this.#put(m, bin));
 			case "vpp": return this.#vpp(m);
 			default: this.#reply(m.r, { err: `${m.op === "release" ? "not implemented" : "unknown op"}: ${m.op}` });
 		}
@@ -12598,6 +17522,39 @@ var VaSession = class {
 		}
 		return {};
 	}
+	#put(m, bin) {
+		const gpu = this.#shared.gpu;
+		const b = this.#bound.get(Number(m.surface));
+		if (!gpu || !b) return { err: "the surface is not exported" };
+		const w = Number(m.width), h = Number(m.height), rgb = m.format === "BGRX", pitch = Number(m.pitch);
+		if (rgb !== b.rgb || w !== b.width || h !== b.height) return { err: `${m.format} ${w}x${h} is not the surface as exported` };
+		if (rgb) {
+			if (!(Number.isSafeInteger(pitch) && pitch >= w * 4 && bin.length >= pitch * (h - 1) + w * 4)) return { err: "a bad BGRX layout" };
+			const t = now();
+			let ok = false;
+			try {
+				ok = gpu.write(b.y, {
+					x: 0,
+					y: 0,
+					width: w,
+					height: h
+				}, (dst) => {
+					if (dst.length !== w * h * 4) throw new Error("another format");
+					for (let y = 0; y < h; y++) dst.set(bin.subarray(y * pitch, y * pitch + w * 4), y * w * 4);
+				});
+			} catch {}
+			b.extent = [w, h];
+			b.ref = void 0;
+			if (!this.#counted(b, ok, w * h * 4, t)) return { err: "the renderer has no such resource (or no renderer)" };
+		} else {
+			if (bin.length < nv12Layout(w, h).size) return { err: "a short NV12 picture" };
+			if (!this.#writePlanes(b, bin, w, h)) return { err: "the renderer has no such resource (or no renderer)" };
+		}
+		b.pic = -2;
+		this.#stats.puts++;
+		this.#stats.putBytes += bin.length;
+		return {};
+	}
 	#upload(p) {
 		const b = this.#bound.get(p.surface);
 		if (!b || b.pic === p.pic || this.#closed) return true;
@@ -12853,6 +17810,8 @@ var VaHost = class {
 			uploadBytes: 0,
 			uploadMs: 0,
 			uploadFailed: 0,
+			puts: 0,
+			putBytes: 0,
 			gpuUploads: 0,
 			gpuUploadMs: 0,
 			cpuConversions: 0,
@@ -12876,10 +17835,11 @@ var VaHost = class {
 	};
 	#stats = this.#shared.stats;
 	#down = false;
-	constructor(vsock, opts, log, gpu) {
+	constructor(vsock, opts, log, gpu, camera) {
 		this.#opts = opts;
 		this.#log = log;
 		this.#shared.gpu = gpu;
+		this.#shared.camera = camera;
 		this.#listener = vsock.listen(VA_PORT, (conn) => this.#serve(conn));
 		const what = `WebCodecs VideoDecoder, asked on the guest's first VA-API connection, on vsock port ${VA_PORT}; ${gpu ? "zero-copy output through virtio-gpu" : "readback only (no virtio-gpu device with 3D)"}`;
 		log(`[host] va: ${what}`);
@@ -12905,11 +17865,13 @@ var VaHost = class {
 			...this.#stats.encode,
 			list: [...this.#shared.encOpen, ...this.#shared.encClosed].map((c) => ({ ...c }))
 		};
+		encode.cameraFallbacks = { ...encode.cameraFallbacks };
 		return {
 			...this.#stats,
 			gpuFallbacks: { ...this.#stats.gpuFallbacks },
 			contexts,
-			encode
+			encode,
+			...this.#shared.camera ? { camera: this.#shared.camera.stats() } : {}
 		};
 	}
 	reference(resource) {
@@ -13137,10 +18099,10 @@ function decodeKwsparse(bytes) {
 		map: () => new Map(indices.map((b, i) => [b, block(i)]))
 	};
 }
-const isGzip = (u8) => u8.length >= 2 && u8[0] === 31 && u8[1] === 139;
+const isGzip$1 = (u8) => u8.length >= 2 && u8[0] === 31 && u8[1] === 139;
 async function gunzipIfNeeded(bytes) {
 	const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-	if (!isGzip(u8)) return u8;
+	if (!isGzip$1(u8)) return u8;
 	const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"));
 	return new Uint8Array(await new Response(stream).arrayBuffer());
 }
@@ -13315,7 +18277,7 @@ var FlushTracker = class {
 		}));
 	}
 };
-const BLOCK = 4096;
+const BLOCK$1 = 4096;
 const ZERO_BLOCK = /* @__PURE__ */ new Uint8Array(0);
 const ZERO = ZERO_BLOCK;
 var ZeroBase = class {
@@ -13338,17 +18300,17 @@ var SparseBase = class SparseBase {
 		this.blocks = blocks;
 	}
 	static fromKwsparse(img) {
-		if (img.blockSize !== BLOCK) throw new Error(`kwsparse block size ${img.blockSize}, need ${BLOCK}`);
+		if (img.blockSize !== BLOCK$1) throw new Error(`kwsparse block size ${img.blockSize}, need ${BLOCK$1}`);
 		return new SparseBase(img.size, img.map());
 	}
 	read(off, len) {
 		const out = new Uint8Array(len);
-		const b0 = Math.floor(off / BLOCK), b1 = Math.floor((off + len - 1) / BLOCK);
+		const b0 = Math.floor(off / BLOCK$1), b1 = Math.floor((off + len - 1) / BLOCK$1);
 		for (let b = b0; b <= b1; b++) {
 			const blk = this.blocks.get(b);
 			if (!blk || !blk.length) continue;
-			const s = Math.max(off, b * BLOCK), e = Math.min(off + len, (b + 1) * BLOCK);
-			out.set(blk.subarray(s - b * BLOCK, e - b * BLOCK), s - off);
+			const s = Math.max(off, b * BLOCK$1), e = Math.min(off + len, (b + 1) * BLOCK$1);
+			out.set(blk.subarray(s - b * BLOCK$1, e - b * BLOCK$1), s - off);
 		}
 		return out;
 	}
@@ -13358,7 +18320,7 @@ var SparseBase = class SparseBase {
 };
 function copyPart(out, off, blk, b, s, e) {
 	if (blk === ZERO || !blk.length) out.fill(0, s - off, e - off);
-	else out.set(blk.subarray(s - b * BLOCK, e - b * BLOCK), s - off);
+	else out.set(blk.subarray(s - b * BLOCK$1, e - b * BLOCK$1), s - off);
 }
 var CowDisk = class CowDisk {
 	base;
@@ -13445,12 +18407,12 @@ var CowDisk = class CowDisk {
 	}
 	read(off, views) {
 		const len = views.reduce((n, v) => n + v.length, 0);
-		const b0 = Math.floor(off / BLOCK), b1 = Math.floor((off + len - 1) / BLOCK);
+		const b0 = Math.floor(off / BLOCK$1), b1 = Math.floor((off + len - 1) / BLOCK$1);
 		const out = new Uint8Array(len);
 		const fromStore = [], fromBase = [];
 		for (let b = b0; b <= b1; b++) {
 			const blk = this.mem.get(b) ?? this.#takeAhead(b);
-			const s = Math.max(off, b * BLOCK), e = Math.min(off + len, (b + 1) * BLOCK);
+			const s = Math.max(off, b * BLOCK$1), e = Math.min(off + len, (b + 1) * BLOCK$1);
 			if (blk) copyPart(out, off, blk, b, s, e);
 			else if (this.stored.has(b)) fromStore.push(b);
 			else fromBase.push(b);
@@ -13458,15 +18420,15 @@ var CowDisk = class CowDisk {
 		const waits = [];
 		if (fromStore.length) waits.push(this.#loadAhead(fromStore).then((m) => {
 			for (const b of fromStore) {
-				const s = Math.max(off, b * BLOCK), e = Math.min(off + len, (b + 1) * BLOCK);
+				const s = Math.max(off, b * BLOCK$1), e = Math.min(off + len, (b + 1) * BLOCK$1);
 				copyPart(out, off, m.get(b), b, s, e);
 			}
 		}));
 		if (fromBase.length) {
-			const lo = Math.max(off, fromBase[0] * BLOCK), hi = Math.min(off + len, (fromBase.at(-1) + 1) * BLOCK);
+			const lo = Math.max(off, fromBase[0] * BLOCK$1), hi = Math.min(off + len, (fromBase.at(-1) + 1) * BLOCK$1);
 			const put = (buf) => {
 				for (const b of fromBase) {
-					const s = Math.max(off, b * BLOCK), e = Math.min(off + len, (b + 1) * BLOCK);
+					const s = Math.max(off, b * BLOCK$1), e = Math.min(off + len, (b + 1) * BLOCK$1);
 					out.set(buf.subarray(s - lo, e - lo), s - off);
 				}
 			};
@@ -13517,7 +18479,7 @@ var CowDisk = class CowDisk {
 		const first = blocks[0], last = blocks.at(-1);
 		const seq = first > this.#raEnd - this.#raSize && first <= this.#raEnd + 1;
 		this.#raSize = seq ? Math.min(this.#raSize * 2, CowDisk.RA_MAX) : CowDisk.RA_MIN;
-		this.#raEnd = Math.min(last + this.#raSize, Math.ceil(this.size / BLOCK) - 1);
+		this.#raEnd = Math.min(last + this.#raSize, Math.ceil(this.size / BLOCK$1) - 1);
 		const extra = [];
 		for (let b = last + 1; b <= this.#raEnd; b++) if (this.stored.has(b) && !this.mem.has(b) && !this.ahead.has(b) && !this.aheadPending.has(b) && !this.loading.has(b)) extra.push(b);
 		if (!extra.length) return this.#load(blocks);
@@ -13562,16 +18524,16 @@ var CowDisk = class CowDisk {
 	write(off, views) {
 		this.#touch();
 		const data = gather(views);
-		const b0 = Math.floor(off / BLOCK), b1 = Math.floor((off + data.length - 1) / BLOCK);
+		const b0 = Math.floor(off / BLOCK$1), b1 = Math.floor((off + data.length - 1) / BLOCK$1);
 		return this.#serial(b0, b1, () => this.#writeNow(off, data));
 	}
 	#writeNow(off, data) {
 		const len = data.length;
-		const b0 = Math.floor(off / BLOCK), b1 = Math.floor((off + len - 1) / BLOCK);
+		const b0 = Math.floor(off / BLOCK$1), b1 = Math.floor((off + len - 1) / BLOCK$1);
 		const partial = [];
 		for (let b = b0; b <= b1; b++) {
-			const s = Math.max(off, b * BLOCK), e = Math.min(off + len, (b + 1) * BLOCK);
-			if (e - s === BLOCK || this.mem.has(b)) this.#put(b, data.subarray(s - off, e - off), s - b * BLOCK);
+			const s = Math.max(off, b * BLOCK$1), e = Math.min(off + len, (b + 1) * BLOCK$1);
+			if (e - s === BLOCK$1 || this.mem.has(b)) this.#put(b, data.subarray(s - off, e - off), s - b * BLOCK$1);
 			else partial.push([
 				b,
 				s,
@@ -13584,7 +18546,7 @@ var CowDisk = class CowDisk {
 		for (const [b, s, e] of partial) {
 			const apply = (cur) => {
 				if (!this.mem.has(b)) this.mem.set(b, cur);
-				this.#put(b, data.subarray(s - off, e - off), s - b * BLOCK);
+				this.#put(b, data.subarray(s - off, e - off), s - b * BLOCK$1);
 			};
 			const r = this.#current(b);
 			if (r instanceof Promise) pending.push(r.then(apply));
@@ -13594,22 +18556,22 @@ var CowDisk = class CowDisk {
 	}
 	#current(b) {
 		const fresh = (src) => {
-			const blk = new Uint8Array(BLOCK);
+			const blk = new Uint8Array(BLOCK$1);
 			if (src !== ZERO) blk.set(src);
 			return blk;
 		};
 		const ahead = this.#takeAhead(b);
 		if (ahead) return fresh(ahead);
 		if (this.stored.has(b)) return this.#load([b]).then((m) => fresh(m.get(b)));
-		const r = this.base.read(b * BLOCK, Math.min(BLOCK, this.size - b * BLOCK));
+		const r = this.base.read(b * BLOCK$1, Math.min(BLOCK$1, this.size - b * BLOCK$1));
 		return r instanceof Promise ? r.then(fresh) : fresh(r);
 	}
 	#put(b, src, at) {
 		let blk = this.mem.get(b);
-		if (src.length === BLOCK) {
-			if (!blk || blk === ZERO || this.frozen.has(blk)) blk = new Uint8Array(BLOCK);
+		if (src.length === BLOCK$1) {
+			if (!blk || blk === ZERO || this.frozen.has(blk)) blk = new Uint8Array(BLOCK$1);
 		} else if (blk === void 0) throw new Error("internal: partial put of a block not in memory");
-		else if (blk === ZERO) blk = new Uint8Array(BLOCK);
+		else if (blk === ZERO) blk = new Uint8Array(BLOCK$1);
 		else if (this.frozen.has(blk)) blk = blk.slice();
 		blk.set(src, at);
 		this.mem.set(b, blk);
@@ -13634,14 +18596,14 @@ var CowDisk = class CowDisk {
 	}
 	writeZeroes(off, len) {
 		this.#touch();
-		const b0 = Math.floor(off / BLOCK), b1 = Math.floor((off + len - 1) / BLOCK);
+		const b0 = Math.floor(off / BLOCK$1), b1 = Math.floor((off + len - 1) / BLOCK$1);
 		return this.#serial(b0, b1, () => {
-			const f0 = Math.ceil(off / BLOCK), f1 = Math.floor((off + len) / BLOCK);
+			const f0 = Math.ceil(off / BLOCK$1), f1 = Math.floor((off + len) / BLOCK$1);
 			if (f0 >= f1) return this.#writeNow(off, new Uint8Array(len));
 			for (let b = f0; b < f1; b++) this.#zero(b);
 			const ps = [];
-			if (off < f0 * BLOCK) ps.push(this.#writeNow(off, new Uint8Array(f0 * BLOCK - off)));
-			if (off + len > f1 * BLOCK) ps.push(this.#writeNow(f1 * BLOCK, new Uint8Array(off + len - f1 * BLOCK)));
+			if (off < f0 * BLOCK$1) ps.push(this.#writeNow(off, new Uint8Array(f0 * BLOCK$1 - off)));
+			if (off + len > f1 * BLOCK$1) ps.push(this.#writeNow(f1 * BLOCK$1, new Uint8Array(off + len - f1 * BLOCK$1)));
 			const p = ps.filter((x) => x instanceof Promise);
 			if (p.length) return Promise.all(p);
 		});
@@ -13770,7 +18732,7 @@ var CowDisk = class CowDisk {
 				const m = this.mem.get(b);
 				if (m) vals.set(b, m === ZERO ? m : m.slice());
 				else if (this.stored.has(b)) fromStore.push(b);
-				else vals.set(b, this.base.read(b * BLOCK, BLOCK));
+				else vals.set(b, this.base.read(b * BLOCK$1, BLOCK$1));
 			}
 			if (fromStore.length) for (const [b, v] of await this.#load(fromStore)) vals.set(b, v);
 			const list = [];
@@ -13782,7 +18744,7 @@ var CowDisk = class CowDisk {
 			}
 			if (list.length) parts.push(new Blob(list));
 		}
-		const head = kwsparseHeader(this.size, BLOCK, indices);
+		const head = kwsparseHeader(this.size, BLOCK$1, indices);
 		return {
 			size: this.size,
 			blocks: indices.length,
@@ -13821,7 +18783,7 @@ var HttpBase = class HttpBase {
 	maxChunks = 0;
 	chunks = /* @__PURE__ */ new Map();
 	pending = /* @__PURE__ */ new Map();
-	#reads = 0;
+	#warm = null;
 	stats = {
 		requests: 0,
 		bytes: 0,
@@ -13880,9 +18842,13 @@ var HttpBase = class HttpBase {
 		return b;
 	}
 	read(off, len) {
-		this.#reads++;
 		const cs = this.chunkSize;
 		const c0 = Math.floor(off / cs), c1 = Math.floor((off + len - 1) / cs);
+		const w = this.#warm;
+		if (w && c1 >= w.c0 && c0 < w.c1) {
+			this.#warm = null;
+			w.go();
+		}
 		const waits = [];
 		let runStart = -1, miss = -1;
 		const flushRun = (end) => {
@@ -14071,17 +19037,15 @@ var HttpBase = class HttpBase {
 			this.stats.backgroundState = "skipped";
 			return;
 		}
+		const cs = this.chunkSize;
+		await new Promise((go) => {
+			this.#warm = {
+				c0: Math.floor(from / cs),
+				c1: Math.ceil(to / cs),
+				go
+			};
+		});
 		await boot;
-		const nap = (ms) => new Promise((r) => setTimeout(r, ms).unref?.());
-		while (!this.#reads) await nap(250);
-		for (let seen = this.stats.requests + this.#reads, quiet = 0; quiet < 1e3;) {
-			await nap(250);
-			const now = this.stats.requests + this.#reads;
-			if (now !== seen || this.pending.size) {
-				seen = now;
-				quiet = 0;
-			} else quiet += 250;
-		}
 		this.stats.backgroundState = "running";
 		const piece = this.maxChunks * this.chunkSize;
 		try {
@@ -15544,7 +20508,7 @@ function tierFields(tiers) {
 	};
 }
 const byTime = (a, b) => b.timeSamples - a.timeSamples || b.insnSamples - a.insnSamples;
-const hex$2 = (v) => `0x${v.toString(16)}`;
+const hex$3 = (v) => `0x${v.toString(16)}`;
 const decoder$1 = new TextDecoder();
 function profAddr(k) {
 	const g = k.exports?.kw_prof;
@@ -15792,7 +20756,7 @@ var Profiler = class {
 		if (!p) this.procPageMap.set(pkey, p = {
 			comm,
 			pid,
-			page: hex$2(page),
+			page: hex$3(page),
 			path,
 			timeSamples: 0,
 			insnSamples: 0
@@ -15819,7 +20783,7 @@ var Profiler = class {
 			const out = {
 				comm: r.comm,
 				pid: r.pid,
-				pc: hex$2(r.pc),
+				pc: hex$3(r.pc),
 				timeSamples: r.time,
 				kernelSamples: r.kernel,
 				insnSamples: r.insns
@@ -15832,7 +20796,7 @@ var Profiler = class {
 					bn = n;
 				}
 				if (bn) {
-					out.prevBlockPc = hex$2(bb);
+					out.prevBlockPc = hex$3(bb);
 					out.prevBlockShare = Math.round(bn / r.time * 1e3) / 1e3;
 				}
 			}
@@ -15841,7 +20805,7 @@ var Profiler = class {
 		const procs = (a) => a.pids.size;
 		const sites = [...this.siteMap.values()].map((a) => ({
 			path: a.path,
-			off: hex$2(a.at),
+			off: hex$3(a.at),
 			...a.pid !== void 0 ? { pid: a.pid } : {},
 			processes: procs(a),
 			comm: topComm(a),
@@ -15851,7 +20815,7 @@ var Profiler = class {
 		})).sort(byTime);
 		const pages = [...this.pageMap.values()].map((a) => ({
 			path: a.path,
-			page: hex$2(a.at),
+			page: hex$3(a.at),
 			...a.pid !== void 0 ? { pid: a.pid } : {},
 			processes: procs(a),
 			comm: topComm(a),
@@ -16065,7 +21029,189 @@ async function symbolizeProfile(r, read, top = 200) {
 	r.symbols = [...syms.values()].sort(byTime);
 	return r;
 }
+const CAPTURE_TARGET_S = .05;
+const CAPTURE_MAX_S = .2;
+const SOUND_IN_DEFAULT_SAMPLES = 32768;
+function createSoundInRing(samples = SOUND_IN_DEFAULT_SAMPLES) {
+	if (!Number.isInteger(samples) || samples < 1024 || (samples & samples - 1) !== 0) throw new RangeError(`capture ring size must be a power of two >= 1024 samples, got ${samples}`);
+	return new SharedArrayBuffer(64 + samples * 4);
+}
+function views(buffer) {
+	const n = buffer.byteLength - 64 >> 2;
+	if (n < 1024 || (n & n - 1) !== 0) throw new RangeError(`invalid capture ring byteLength ${buffer.byteLength}`);
+	return {
+		ctrl: new Int32Array(buffer, 0, 16),
+		data: new Float32Array(buffer, 64, n),
+		mask: n - 1
+	};
+}
+var CapturePacer = class {
+	#primed = false;
+	underruns = 0;
+	skipped = 0;
+	reset() {
+		this.#primed = false;
+	}
+	plan(avail, want, rate) {
+		const target = Math.ceil(CAPTURE_TARGET_S * rate), max = Math.ceil(CAPTURE_MAX_S * rate);
+		let skip = 0;
+		if (avail > max) {
+			skip = avail - target;
+			avail = target;
+			this.skipped += skip;
+		}
+		if (!this.#primed) {
+			if (avail < target) return {
+				skip,
+				take: 0
+			};
+			this.#primed = true;
+		}
+		const take = Math.min(avail, want);
+		if (take < want) {
+			this.#primed = false;
+			this.underruns++;
+		}
+		return {
+			skip,
+			take
+		};
+	}
+};
+var SoundInRingWriter = class {
+	buffer;
+	#ctrl;
+	#data;
+	#mask;
+	constructor(buffer) {
+		this.buffer = buffer;
+		const v = views(buffer);
+		this.#ctrl = v.ctrl;
+		this.#data = v.data;
+		this.#mask = v.mask;
+	}
+	rate() {
+		return Atomics.load(this.#ctrl, 2);
+	}
+	gen() {
+		return Atomics.load(this.#ctrl, 3);
+	}
+	level() {
+		return Atomics.load(this.#ctrl, 0) - Atomics.load(this.#ctrl, 1) | 0;
+	}
+	write(samples, n = samples.length) {
+		const head = Atomics.load(this.#ctrl, 0);
+		const free = this.#data.length - (head - Atomics.load(this.#ctrl, 1) | 0);
+		const k = Math.max(0, Math.min(n, free));
+		for (let i = 0; i < k; i++) this.#data[head + i & this.#mask] = samples[i];
+		if (k < n) Atomics.add(this.#ctrl, 4, n - k);
+		Atomics.store(this.#ctrl, 0, head + k | 0);
+		return k;
+	}
+};
+var SoundInRingReader = class {
+	buffer;
+	#ctrl;
+	#data;
+	#mask;
+	#pacer = new CapturePacer();
+	constructor(buffer) {
+		this.buffer = buffer;
+		const v = views(buffer);
+		this.#ctrl = v.ctrl;
+		this.#data = v.data;
+		this.#mask = v.mask;
+	}
+	start(rate) {
+		Atomics.store(this.#ctrl, 1, Atomics.load(this.#ctrl, 0));
+		Atomics.add(this.#ctrl, 3, 1);
+		Atomics.store(this.#ctrl, 2, rate | 0);
+		this.#pacer.reset();
+	}
+	stop() {
+		Atomics.store(this.#ctrl, 2, 0);
+	}
+	read(out, rate) {
+		const head = Atomics.load(this.#ctrl, 0);
+		let tail = Atomics.load(this.#ctrl, 1);
+		const { skip, take } = this.#pacer.plan(head - tail | 0, out.length, rate);
+		if (skip) Atomics.add(this.#ctrl, 5, skip);
+		tail = tail + skip | 0;
+		for (let i = 0; i < take; i++) out[i] = this.#data[tail + i & this.#mask];
+		Atomics.store(this.#ctrl, 6, this.#pacer.underruns);
+		Atomics.store(this.#ctrl, 1, tail + take | 0);
+		return take;
+	}
+	counts() {
+		return {
+			dropped: Atomics.load(this.#ctrl, 4),
+			skipped: Atomics.load(this.#ctrl, 5),
+			underruns: Atomics.load(this.#ctrl, 6)
+		};
+	}
+};
+var SoundInQueue = class {
+	#chunks = [];
+	#off = 0;
+	#queued = 0;
+	#rate = 0;
+	#pacer = new CapturePacer();
+	start(rate) {
+		this.#chunks = [];
+		this.#off = this.#queued = 0;
+		this.#rate = rate;
+		this.#pacer.reset();
+	}
+	stop() {
+		this.start(0);
+	}
+	get rate() {
+		return this.#rate;
+	}
+	get queued() {
+		return this.#queued;
+	}
+	push(samples, rate) {
+		if (!this.#rate || rate !== this.#rate || !samples.length) return;
+		this.#chunks.push(samples);
+		this.#queued += samples.length;
+		const cap = Math.ceil(2 * CAPTURE_MAX_S * rate);
+		while (this.#queued > cap && this.#chunks.length > 1) this.#drop(this.#chunks[0].length - this.#off);
+	}
+	#drop(n) {
+		while (n > 0 && this.#chunks.length) {
+			const c = this.#chunks[0], k = Math.min(n, c.length - this.#off);
+			this.#off += k;
+			this.#queued -= k;
+			n -= k;
+			if (this.#off >= c.length) {
+				this.#chunks.shift();
+				this.#off = 0;
+			}
+		}
+	}
+	read(out, rate) {
+		if (!this.#rate || rate !== this.#rate) return 0;
+		const { skip, take } = this.#pacer.plan(this.#queued, out.length, rate);
+		this.#drop(skip);
+		let i = 0;
+		while (i < take) {
+			const c = this.#chunks[0], k = Math.min(take - i, c.length - this.#off);
+			out.set(c.subarray(this.#off, this.#off + k), i);
+			i += k;
+			this.#drop(k);
+		}
+		return take;
+	}
+	counts() {
+		return {
+			skipped: this.#pacer.skipped,
+			underruns: this.#pacer.underruns
+		};
+	}
+};
 const ENODEV = 19;
+const INIT_CAPTURE = 1 << 30;
 const SOUND_FORMAT_U8 = 1;
 const SOUND_FORMAT_S16_LE = 2;
 const EV_NAMES = [
@@ -16091,6 +21237,22 @@ var SoundHost = class {
 		frames: 0,
 		maxLagMs: 0
 	};
+	captureEnabled;
+	captureState = {
+		open: false,
+		playing: false,
+		format: null
+	};
+	captureStats = {
+		opens: 0,
+		starts: 0,
+		stops: 0,
+		frames: 0,
+		silentFrames: 0
+	};
+	#source;
+	#ring;
+	#scratch = /* @__PURE__ */ new Float32Array(2048);
 	#sink;
 	#memory;
 	#log;
@@ -16101,6 +21263,61 @@ var SoundHost = class {
 		this.#sink = typeof opts.enabled === "object" ? opts.enabled : {};
 		this.#memory = opts.memory;
 		this.#log = opts.log ?? (() => {});
+		this.captureEnabled = !!opts.capture;
+		this.#source = typeof opts.capture === "object" ? opts.capture : {};
+		if (this.#source.onRing && canShare()) {
+			const ring = createSoundInRing();
+			this.#ring = new SoundInRingReader(ring);
+			try {
+				this.#source.onRing(ring);
+			} catch (e) {
+				this.#log(`[sound] onRing failed: ${e}`);
+			}
+		} else if (this.#source.onRing && !this.#source.read) this.#log("[sound] the capture source has only onRing, which needs shared memory: the guest records silence");
+	}
+	get capturing() {
+		return this.captureState.playing;
+	}
+	#captureEvent(ev, format) {
+		const s = this.captureState;
+		if (ev === "open") this.captureStats.opens++;
+		if (ev === "start") this.captureStats.starts++;
+		if (ev === "stop") this.captureStats.stops++;
+		this.#notifyCapture({
+			open: ev !== "close",
+			playing: ev === "start",
+			format: ev === "prepare" ? format : ev === "open" || ev === "close" ? null : s.format
+		}, ev);
+	}
+	#notifyCapture(state, ev) {
+		this.captureState = state;
+		if (ev === "start" && state.format) this.#ring?.start(state.format.rate);
+		else if (ev !== "start") this.#ring?.stop();
+		try {
+			this.#source.onState?.(state, ev);
+		} catch (e) {
+			this.#log(`[sound] capture onState failed: ${e}`);
+		}
+	}
+	closeCapture() {
+		if (this.captureState.open) this.#captureEvent("close", null);
+	}
+	saveCaptureState() {
+		const s = this.captureState;
+		return { state: {
+			open: s.open,
+			playing: s.playing,
+			format: s.format && { ...s.format }
+		} };
+	}
+	restoreCaptureState(s) {
+		this.probed = true;
+		this.captureState = {
+			open: false,
+			playing: false,
+			format: null
+		};
+		replay(s.state, (state, ev) => this.#notifyCapture(state, ev));
 	}
 	get playing() {
 		return this.state.playing;
@@ -16142,59 +21359,75 @@ var SoundHost = class {
 		};
 		this.#t0 = performance.now();
 		this.#received = 0;
-		const notify = (state, ev) => {
+		replay(s.state, (state, ev) => {
 			this.state = state;
 			try {
 				this.#sink.onState?.(state, ev);
 			} catch (e) {
 				this.#log(`[sound] onState failed: ${e}`);
 			}
+		});
+	}
+	#parseEvent(event, rate, channels, format) {
+		let ev = EV_NAMES[event];
+		if (!ev) return null;
+		let f = null;
+		if (ev === "prepare") {
+			const size = format === 1 ? 1 : format === 2 ? 2 : 0;
+			if (!size || channels < 1 || channels > 2 || !rate) {
+				this.#log(`[sound] unexpected format: rate ${rate}, ${channels} channels, format ${format}`);
+				return null;
+			}
+			f = {
+				rate,
+				channels,
+				format,
+				frameBytes: size * channels
+			};
+		}
+		if (ev === "stop" && rate === 1) ev = "drain";
+		return {
+			ev,
+			format: f
 		};
-		const { open, playing, format } = s.state;
-		if (!open) return;
-		notify({
-			open: true,
-			playing: false,
-			format: null
-		}, "open");
-		if (format) notify({
-			open: true,
-			playing: false,
-			format: { ...format }
-		}, "prepare");
-		if (format && playing) notify({
-			open: true,
-			playing: true,
-			format: { ...format }
-		}, "start");
 	}
 	imports() {
 		return {
 			wasm_driver_sound_init: () => {
 				this.probed = true;
-				if (!this.enabled) return -BigInt(ENODEV);
+				if (!this.enabled && !this.captureEnabled) return -BigInt(ENODEV);
 				const r = Math.round(this.#sink.rate ?? 0);
-				return BigInt(r > 0 && r < 1e6 ? r : 0);
+				return BigInt((r > 0 && r < 1e6 ? r : 0) | (this.captureEnabled ? INIT_CAPTURE : 0));
 			},
 			wasm_driver_sound_event: (event, rate, channels, format) => {
-				let ev = EV_NAMES[event];
-				if (!ev) return;
-				let f = null;
-				if (ev === "prepare") {
-					const size = format === 1 ? 1 : format === 2 ? 2 : 0;
-					if (!size || channels < 1 || channels > 2 || !rate) {
-						this.#log(`[sound] unexpected format: rate ${rate}, ${channels} channels, format ${format}`);
-						return;
-					}
-					f = {
-						rate,
-						channels,
-						format,
-						frameBytes: size * channels
-					};
+				const e = this.#parseEvent(event, rate, channels, format);
+				if (e) this.#event(e.ev, e.format);
+			},
+			wasm_driver_sound_capture_event: (event, rate, channels, format) => {
+				const e = this.#parseEvent(event, rate, channels, format);
+				if (e) this.#captureEvent(e.ev, e.format);
+			},
+			wasm_driver_sound_read: (buf, bytes) => {
+				const f = this.captureState.format;
+				const n = Number(bytes);
+				if (!f || n <= 0 || !this.captureState.playing) return 0n;
+				const addr = Number(buf);
+				const mem = this.#memory().buffer;
+				if (addr + n > mem.byteLength) return 0n;
+				const frames = Math.floor(n / f.frameBytes);
+				if (this.#scratch.length < frames) this.#scratch = new Float32Array(frames);
+				const tmp = this.#scratch.subarray(0, frames);
+				let got = 0;
+				try {
+					got = this.#ring ? this.#ring.read(tmp, f.rate) : this.#source.read?.(tmp, f.rate) ?? 0;
+				} catch (e) {
+					this.#log(`[sound] capture read failed: ${e}`);
 				}
-				if (ev === "stop" && rate === 1) ev = "drain";
-				this.#event(ev, f);
+				got = Math.max(0, Math.min(frames, Math.floor(Number(got) || 0)));
+				this.captureStats.frames += frames;
+				this.captureStats.silentFrames += frames - got;
+				if (got) floatToPcm(tmp, got, f, new Uint8Array(mem, addr, got * f.frameBytes));
+				return BigInt(got * f.frameBytes);
 			},
 			wasm_driver_sound_write: (buf, bytes) => {
 				const f = this.state.format;
@@ -16227,6 +21460,41 @@ var SoundHost = class {
 		};
 	}
 };
+function replay(s, notify) {
+	const { open, playing, format } = s;
+	if (!open) return;
+	notify({
+		open: true,
+		playing: false,
+		format: null
+	}, "open");
+	if (format) notify({
+		open: true,
+		playing: false,
+		format: { ...format }
+	}, "prepare");
+	if (format && playing) notify({
+		open: true,
+		playing: true,
+		format: { ...format }
+	}, "start");
+}
+const canShare = () => typeof SharedArrayBuffer === "function" && typeof Atomics === "object" && globalThis.crossOriginIsolated !== false;
+function floatToPcm(src, frames, format, out) {
+	const ch = format.channels;
+	if (format.format === 1) {
+		for (let i = 0; i < frames; i++) {
+			const v = Math.max(0, Math.min(255, Math.round(src[i] * 128) + 128));
+			for (let c = 0; c < ch; c++) out[i * ch + c] = v;
+		}
+		return;
+	}
+	const dv = new DataView(out.buffer, out.byteOffset, out.byteLength);
+	for (let i = 0; i < frames; i++) {
+		const v = Math.max(-32768, Math.min(32767, Math.round(src[i] * 32768)));
+		for (let c = 0; c < ch; c++) dv.setInt16((i * ch + c) * 2, v, true);
+	}
+}
 function pcmToFloat32(data, format, out) {
 	const n = format.format === 1 ? data.length : data.length >> 1;
 	const f = out && out.length === n ? out : new Float32Array(n);
@@ -16285,6 +21553,8 @@ function convertPcm(data, from, to) {
 const DEVICE_KINDS = [
 	"display",
 	"sound",
+	"soundIn",
+	"camera",
 	"vsock",
 	"shm",
 	"network",
@@ -16416,7 +21686,7 @@ function copySnapshotMemory(mem, free, bits) {
 		freeBytes: skipped * PAGE
 	};
 }
-const MAGIC = "KWSNAP1\n";
+const MAGIC$1 = "KWSNAP1\n";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 function isZero(u8, off) {
@@ -16482,7 +21752,7 @@ function encodeSnapshot(s) {
 	const out = new Uint8Array(12 + header.length + s.input.length + chunks.length * 65540);
 	const dv = new DataView(out.buffer);
 	let p = 0;
-	out.set(encoder.encode(MAGIC), p);
+	out.set(encoder.encode(MAGIC$1), p);
 	p += 8;
 	dv.setUint32(p, header.length, true);
 	p += 4;
@@ -16499,7 +21769,7 @@ function encodeSnapshot(s) {
 }
 function decodeSnapshot(bytes) {
 	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	if (decoder.decode(bytes.subarray(0, 8)) !== MAGIC) throw new Error("not an unkernel snapshot");
+	if (decoder.decode(bytes.subarray(0, 8)) !== MAGIC$1) throw new Error("not an unkernel snapshot");
 	let p = 8;
 	const hlen = dv.getUint32(p, true);
 	p += 4;
@@ -16916,10 +22186,14 @@ var Kernel = class Kernel {
 	display;
 	evdev;
 	sound;
+	camera;
 	vsock;
 	shm;
 	virtio;
 	gpu;
+	serial;
+	bluetooth;
+	usb;
 	memory;
 	memory64 = false;
 	sharedMemory = false;
@@ -16965,6 +22239,8 @@ var Kernel = class Kernel {
 			const w = this.snapshotWaiter;
 			this.snapshotWaiter = null;
 			w?.reject(/* @__PURE__ */ new Error(`snapshot: the kernel ended before its consistent point (${res.reason})`));
+			this.camera?.close();
+			this.sound?.closeCapture();
 			try {
 				this.onStage("exit", res);
 			} catch {}
@@ -17007,6 +22283,13 @@ var Kernel = class Kernel {
 		});
 		this.sound = new SoundHost({
 			enabled: opts.sound,
+			capture: opts.soundIn,
+			memory: () => this.memory,
+			log: this.log
+		});
+		this.camera = new CameraHost({
+			enabled: opts.camera,
+			store: opts.cameraStore,
 			memory: () => this.memory,
 			log: this.log
 		});
@@ -17027,6 +22310,23 @@ var Kernel = class Kernel {
 			memory: () => this.memory,
 			raise: () => this.raiseIrq(IRQ_VIRTIO),
 			log: this.log
+		});
+		this.serial = new SerialDevice({
+			ports: opts.serialPorts,
+			memory: () => this.memory,
+			raise: () => this.raiseIrq(12),
+			send: opts.onSerial
+		});
+		this.bluetooth = new BluetoothDevice({
+			enabled: opts.bluetooth,
+			memory: () => this.memory,
+			raise: () => this.raiseIrq(14),
+			send: opts.onBluetooth
+		});
+		this.usb = new UsbDevice({
+			ports: opts.usbPorts,
+			memory: () => this.memory,
+			raise: () => this.raiseIrq(13)
 		});
 		if (opts.gpu) {
 			const gpu = new VirtioGpu({
@@ -17355,6 +22655,8 @@ var Kernel = class Kernel {
 		return {
 			display: this.display.enabled,
 			sound: this.sound.enabled,
+			soundIn: this.sound.captureEnabled,
+			camera: this.camera.enabled,
 			vsock: this.vsock.enabled,
 			shm: this.shm.enabled,
 			network: !!this.opts.net,
@@ -17366,19 +22668,29 @@ var Kernel = class Kernel {
 		if (this.display.enabled) d.display = this.display.probed ? this.display.saveState() : null;
 		if (this.evdev.enabled) d.input = this.evdev.probed ? this.evdev.saveState() : null;
 		if (this.sound.enabled) d.sound = this.sound.probed ? this.sound.saveState() : null;
+		if (this.sound.captureEnabled) d.soundIn = this.sound.probed ? this.sound.saveCaptureState() : null;
+		if (this.camera.enabled) d.camera = this.camera.probed ? this.camera.saveState() : null;
 		if (this.vsock.enabled) d.vsock = this.vsock.probed ? this.vsock.saveState() : null;
 		if (this.shm.enabled) d.shm = this.shm.probed ? this.shm.saveState() : null;
 		if (this.opts.net) d.network = this.netMac ? { mac: [...this.netMac] } : null;
 		if (this.gpu) d.gpu = this.virtio.probed ? { transport: this.virtio.saveState() } : null;
+		if (this.serial.enabled) d.serial = this.serial.probed ? this.serial.saveState() : null;
+		if (this.bluetooth.enabled) d.bluetooth = this.bluetooth.probed ? this.bluetooth.saveState() : null;
+		if (this.usb.enabled) d.usb = this.usb.probed ? this.usb.saveState() : null;
 		return d;
 	}
 	restoreDevices(d) {
 		if (d.display) this.display.restoreState(d.display);
 		if (d.input) this.evdev.restoreState(d.input);
 		if (d.sound) this.sound.restoreState(d.sound);
+		if (d.soundIn) this.sound.restoreCaptureState(d.soundIn);
+		if (d.camera) this.camera.restoreState(d.camera);
 		if (d.vsock) this.vsock.restoreState(d.vsock);
 		if (d.shm) this.shm.restoreState(d.shm);
 		if (d.gpu) this.virtio.restoreState(d.gpu.transport);
+		if (d.serial) this.serial.restoreState(d.serial);
+		if (d.bluetooth) this.bluetooth.restoreState(d.bluetooth);
+		if (d.usb) this.usb.restoreState(d.usb);
 		if (d.network && this.opts.net) {
 			this.netMac = Uint8Array.from(d.network.mac);
 			this.opts.net.attach?.(this);
@@ -17549,9 +22861,13 @@ var Kernel = class Kernel {
 		Object.assign(unkernel, this.display.imports());
 		Object.assign(unkernel, this.evdev.imports());
 		Object.assign(unkernel, this.sound.imports());
+		Object.assign(unkernel, this.camera.imports());
 		Object.assign(unkernel, this.vsock.imports());
 		Object.assign(unkernel, this.shm.imports());
 		Object.assign(unkernel, this.virtio.imports());
+		Object.assign(unkernel, this.serial.imports());
+		Object.assign(unkernel, this.bluetooth.imports());
+		Object.assign(unkernel, this.usb.imports());
 		Object.assign(unkernel, this.jit.imports());
 		const imports = {
 			env: { memory: this.memory },
@@ -17563,7 +22879,7 @@ var Kernel = class Kernel {
 			const mod = imports[imp.module] ??= {};
 			if (!(imp.name in mod)) {
 				missing.push(`${imp.module}.${imp.name}`);
-				mod[imp.name] = () => {
+				mod[imp.name] = imp.module === "unkernel" && /^wasm_driver_\w+_init$/.test(imp.name) ? () => -19 : () => {
 					throw new Error(`unresolved kernel import ${imp.module}.${imp.name} called`);
 				};
 			}
@@ -17621,7 +22937,7 @@ var Kernel = class Kernel {
 	async boot() {
 		const { module, restore } = this.opts;
 		if (restore) {
-			const why = snapshotCpuMismatch(restore, this.cpus) ?? snapshotDiskMismatch(restore.disks ?? [], this.block.disks) ?? snapshotDeviceMismatch(restore.devices ?? {}, this.devicesPresent(), this.opts.net?.mac);
+			const why = snapshotCpuMismatch(restore, this.cpus) ?? snapshotDiskMismatch(restore.disks ?? [], this.block.disks) ?? snapshotDeviceMismatch(restore.devices ?? {}, this.devicesPresent(), this.opts.net?.mac) ?? (this.camera.enabled ? this.camera.restoreMismatch(restore.devices?.camera) : null);
 			if (why) throw new Error(`snapshot: ${why}`);
 		}
 		const memoryMiB = restore ? restore.memory.byteLength / 1048576 : this.opts.memoryMiB ?? 2048;
@@ -17682,7 +22998,7 @@ var Kernel = class Kernel {
 		if (initrd?.length) {
 			const memSize = this.memory.buffer.byteLength;
 			const start = Math.floor((memSize - initrd.length) / 4096) * 4096;
-			const kernelEnd = addr("_end");
+			const kernelEnd = ex._end instanceof WebAssembly.Global ? addr("_end") : addr("__heap_base");
 			if (start < kernelEnd + 33554432) throw new Error(`not enough memory for the ${(initrd.length / 1048576).toFixed(1)} MiB initrd (have ${memSize / 1048576} MiB, need at least ${Math.ceil((kernelEnd + 33554432 + initrd.length) / 1048576) + 1} MiB)`);
 		}
 		this.retFromFork = WebAssembly.promising(ex.ret_from_fork);
@@ -18161,6 +23477,46 @@ function isLocation(src) {
 function toU8(src) {
 	return src instanceof Uint8Array ? src : src instanceof ArrayBuffer ? new Uint8Array(src) : new Uint8Array(src.buffer, src.byteOffset, src.byteLength);
 }
+const isGzip = (b) => b.length >= 2 && b[0] === 31 && b[1] === 139;
+async function gunzipBytes(bytes) {
+	if (!isGzip(bytes)) return bytes;
+	const out = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+	return new Uint8Array(await new Response(out).arrayBuffer());
+}
+async function gunzipBody(r, headers) {
+	if (!r.body) return new Response(r.body, {
+		status: r.status,
+		headers
+	});
+	const reader = r.body.getReader();
+	let head = /* @__PURE__ */ new Uint8Array(0);
+	while (head.length < 2) {
+		const c = await reader.read();
+		if (c.done) break;
+		const n = new Uint8Array(head.length + c.value.length);
+		n.set(head);
+		n.set(c.value, head.length);
+		head = n;
+	}
+	const body = new ReadableStream({
+		start(c) {
+			if (head.length) c.enqueue(head);
+		},
+		async pull(c) {
+			const chunk = await reader.read();
+			if (chunk.done) c.close();
+			else c.enqueue(chunk.value);
+		},
+		cancel(reason) {
+			return reader.cancel(reason);
+		}
+	});
+	const out = isGzip(head) ? body.pipeThrough(new DecompressionStream("gzip")) : body;
+	return new Response(out, {
+		status: r.status,
+		headers
+	});
+}
 function expectedLength(r) {
 	return Number(r.headers.get("x-decoded-length") || (r.headers.get("content-encoding") ? 0 : r.headers.get("content-length"))) || 0;
 }
@@ -18241,6 +23597,11 @@ async function loadBytes(src, opts = {}) {
 async function loadKernelModule(src, opts = {}) {
 	if (src instanceof WebAssembly.Module) return src;
 	const compile = async (bytes) => {
+		try {
+			bytes = await gunzipBytes(bytes);
+		} catch (e) {
+			throw new BootError("download", `The kernel is gzip that does not decompress: ${e.message}`, { cause: e });
+		}
 		if (opts.smp) try {
 			bytes = await smpKernelFromBundle(bytes) ?? bytes;
 		} catch (e) {
@@ -18267,9 +23628,9 @@ async function loadKernelModule(src, opts = {}) {
 	const [counted, readError] = withProgress(r, url, {
 		...opts,
 		what: "kernel"
-	}, WASM_HEADERS);
+	});
 	try {
-		return await WebAssembly.compileStreaming(counted);
+		return await WebAssembly.compileStreaming(await gunzipBody(counted, WASM_HEADERS));
 	} catch (e) {
 		if (e instanceof BootError) throw e;
 		const re = readError();
@@ -18277,6 +23638,333 @@ async function loadKernelModule(src, opts = {}) {
 		throw new BootError("compile", `Compiling the kernel failed: ${e.message}`, { cause: e });
 	}
 }
+const TUNNEL_MTU = 1280;
+const PROTO_ICMP$1 = 1;
+const PROTO_TCP$1 = 6;
+const PROTO_UDP$1 = 17;
+const DF = 16384;
+const MF = 8192;
+function resolveTunnelName(names, suffixes, known, name) {
+	const n = name.toLowerCase().replace(/\.$/, "");
+	if (!n) return void 0;
+	const a = known ? names.get(n) : void 0;
+	if (a) return a;
+	if (!n.includes(".") || suffixes.some((s) => n === s || n.endsWith(`.${s}`))) return known ? [] : null;
+}
+const newTunnelStats = () => ({
+	tx: 0,
+	txBytes: 0,
+	rx: 0,
+	rxBytes: 0,
+	noRoute: 0,
+	fragNeeded: 0,
+	segmented: 0,
+	fragmented: 0,
+	dropped: 0,
+	mode: "rewrite",
+	passed: 0,
+	badSource: 0,
+	dnsForwarded: 0,
+	dnsFailed: 0
+});
+function sum16$1(b, off, len, s = 0) {
+	const end = off + len;
+	let i = off;
+	for (; i + 1 < end; i += 2) s += b[i] << 8 | b[i + 1];
+	if (i < end) s += b[i] << 8;
+	return s;
+}
+function fold$1(s) {
+	while (s > 65535) s = (s & 65535) + Math.floor(s / 65536);
+	return ~s & 65535;
+}
+const u16 = (b, o) => b[o] << 8 | b[o + 1];
+const put16 = (b, o, v) => {
+	b[o] = v >> 8;
+	b[o + 1] = v & 255;
+};
+const u32 = (b, o) => (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]) >>> 0;
+const put32 = (b, o, v) => {
+	b[o] = v >>> 24;
+	b[o + 1] = v >>> 16 & 255;
+	b[o + 2] = v >>> 8 & 255;
+	b[o + 3] = v & 255;
+};
+function adjust16(b, off, from, to) {
+	let s = (~u16(b, off) & 65535) + (~from & 65535) + to;
+	while (s > 65535) s = (s & 65535) + (s >>> 16);
+	put16(b, off, ~s & 65535);
+}
+function adjust32(b, off, from, to) {
+	adjust16(b, off, from >>> 16, to >>> 16);
+	adjust16(b, off, from & 65535, to & 65535);
+}
+function ipChecksum(ip) {
+	const ihl = (ip[0] & 15) * 4;
+	put16(ip, 10, 0);
+	put16(ip, 10, fold$1(sum16$1(ip, 0, ihl)));
+}
+function l4Checksum(ip) {
+	const ihl = (ip[0] & 15) * 4, proto = ip[9], len = ip.length - ihl;
+	const at = ihl + (proto === PROTO_TCP$1 ? 16 : 6);
+	if (len < (proto === PROTO_TCP$1 ? 20 : 8)) return;
+	put16(ip, at, 0);
+	const c = fold$1(sum16$1(ip, ihl, len, u16(ip, 12) + u16(ip, 14) + u16(ip, 16) + u16(ip, 18) + proto + len));
+	put16(ip, at, proto === PROTO_UDP$1 && c === 0 ? 65535 : c);
+}
+function clampMss(ip, mss, adjust) {
+	const ihl = (ip[0] & 15) * 4;
+	if (ip.length < ihl + 20 || !(ip[ihl + 13] & 2)) return;
+	const end = Math.min(ip.length, ihl + (ip[ihl + 12] >> 4) * 4);
+	for (let i = ihl + 20; i < end;) {
+		const kind = ip[i];
+		if (kind === 0) break;
+		if (kind === 1) {
+			i++;
+			continue;
+		}
+		const len = ip[i + 1];
+		if (len < 2 || i + len > end) break;
+		if (kind === 2 && len === 4) {
+			const cur = u16(ip, i + 2);
+			if (cur > mss) {
+				if (adjust) adjust16(ip, ihl + 16, cur, mss);
+				put16(ip, i + 2, mss);
+			}
+			return;
+		}
+		i += len;
+	}
+}
+function rewriteQuote(ip, which, from, to) {
+	const ihl = (ip[0] & 15) * 4;
+	const type = ip[ihl];
+	if (ip.length < ihl + 8 + 20 || !(type === 3 || type === 4 || type === 5 || type === 11 || type === 12)) return;
+	const q = ihl + 8;
+	if (ip[q] >> 4 !== 4 || u32(ip, q + which) !== from) return;
+	const qihl = (ip[q] & 15) * 4;
+	put32(ip, q + which, to);
+	if (ip.length >= q + 12) adjust32(ip, q + 10, from, to);
+	const qproto = ip[q + 9], first = (u16(ip, q + 6) & 8191) === 0;
+	const at = q + qihl + (qproto === PROTO_TCP$1 ? 16 : 6);
+	if (first && (qproto === PROTO_TCP$1 || qproto === PROTO_UDP$1) && ip.length >= at + 2 && !(qproto === PROTO_UDP$1 && u16(ip, at) === 0)) adjust32(ip, at, from, to);
+	put16(ip, ihl + 2, 0);
+	put16(ip, ihl + 2, fold$1(sum16$1(ip, ihl, ip.length - ihl)));
+}
+const FRAG_NEEDED = "frag-needed";
+function tunnelEgress(ip, tun, mtu, stats) {
+	if (ip.length < 20) return null;
+	const ihl = (ip[0] & 15) * 4;
+	if (ihl < 20 || ip.length < ihl) return null;
+	const from = u32(ip, 12);
+	const flags = u16(ip, 6), proto = ip[9];
+	const fragment = (flags & 8191) !== 0 || (flags & MF) !== 0;
+	put32(ip, 12, tun);
+	if (fragment) {
+		if ((flags & 8191) === 0) {
+			const at = ihl + (proto === PROTO_TCP$1 ? 16 : proto === PROTO_UDP$1 ? 6 : -1);
+			if (at > ihl && ip.length >= at + 2 && !(proto === PROTO_UDP$1 && u16(ip, at) === 0)) adjust32(ip, at, from, tun);
+		}
+	} else if (proto === PROTO_TCP$1) {
+		clampMss(ip, mtu - 40, false);
+		if (ip.length > mtu) return segmentTcp(ip, mtu, stats);
+		l4Checksum(ip);
+	} else if (proto === PROTO_UDP$1) l4Checksum(ip);
+	else if (proto === PROTO_ICMP$1) rewriteQuote(ip, 16, from, tun);
+	if (ip.length <= mtu) {
+		ipChecksum(ip);
+		return [ip];
+	}
+	if (flags & DF) return FRAG_NEEDED;
+	return fragment4(ip, mtu, stats);
+}
+function segmentTcp(ip, mtu, stats) {
+	const ihl = (ip[0] & 15) * 4;
+	if (ip.length < ihl + 20) return null;
+	const hdr = ihl + (ip[ihl + 12] >> 4) * 4;
+	const room = mtu - hdr;
+	if (room <= 0 || ip.length < hdr) return null;
+	const data = ip.subarray(hdr);
+	const seq = u32(ip, ihl + 4), id = u16(ip, 4), flags = ip[ihl + 13];
+	const out = [];
+	for (let off = 0, i = 0; off < data.length; off += room, i++) {
+		const n = Math.min(room, data.length - off);
+		const s = new Uint8Array(hdr + n);
+		s.set(ip.subarray(0, hdr));
+		s.set(data.subarray(off, off + n), hdr);
+		put16(s, 2, s.length);
+		put16(s, 4, id + i & 65535);
+		put32(s, ihl + 4, seq + off >>> 0);
+		let f = flags;
+		if (off + n < data.length) f &= -10;
+		if (i > 0) f &= -129;
+		s[ihl + 13] = f;
+		l4Checksum(s);
+		ipChecksum(s);
+		out.push(s);
+	}
+	if (stats) stats.segmented++;
+	return out;
+}
+function fragment4(ip, mtu, stats) {
+	const ihl = (ip[0] & 15) * 4;
+	const step = Math.floor((mtu - ihl) / 8) * 8;
+	if (step <= 0) return null;
+	const flags = u16(ip, 6);
+	const base = (flags & 8191) * 8, more = flags & MF;
+	const data = ip.subarray(ihl);
+	const out = [];
+	for (let off = 0; off < data.length; off += step) {
+		const n = Math.min(step, data.length - off);
+		const f = new Uint8Array(ihl + n);
+		f.set(ip.subarray(0, ihl));
+		f.set(data.subarray(off, off + n), ihl);
+		put16(f, 2, f.length);
+		put16(f, 6, flags & DF | (off + n < data.length || more ? MF : 0) | base + off >> 3);
+		ipChecksum(f);
+		out.push(f);
+	}
+	if (stats) stats.fragmented++;
+	return out;
+}
+function tunnelIngress(ip, tun, guest, mtu) {
+	if (ip.length < 20 || ip[0] >> 4 !== 4) return false;
+	const ihl = (ip[0] & 15) * 4;
+	if (ihl < 20 || ip.length < ihl || u32(ip, 16) !== tun) return false;
+	put32(ip, 16, guest);
+	adjust32(ip, 10, tun, guest);
+	const proto = ip[9];
+	if ((u16(ip, 6) & 8191) !== 0) return true;
+	if (proto === PROTO_TCP$1 && ip.length >= ihl + 20) {
+		adjust32(ip, ihl + 16, tun, guest);
+		clampMss(ip, mtu - 40, true);
+	} else if (proto === PROTO_UDP$1 && ip.length >= ihl + 8) {
+		if (u16(ip, ihl + 6) !== 0) adjust32(ip, ihl + 6, tun, guest);
+	} else if (proto === PROTO_ICMP$1) rewriteQuote(ip, 12, tun, guest);
+	return true;
+}
+function tunnelPass(ip, tun, mtu) {
+	if (ip.length < 20 || ip[0] >> 4 !== 4) return false;
+	const ihl = (ip[0] & 15) * 4;
+	if (ihl < 20 || ip.length < ihl || u32(ip, 16) !== tun) return false;
+	if (ip[9] === PROTO_TCP$1 && (u16(ip, 6) & 8191) === 0 && ip.length >= ihl + 20) clampMss(ip, mtu - 40, true);
+	return true;
+}
+var RewrittenFlows = class {
+	#flows = /* @__PURE__ */ new Map();
+	note(ip) {
+		const k = flowKey(ip, false);
+		if (!k) return;
+		this.#flows.delete(k);
+		this.#flows.set(k, performance.now());
+		if (this.#flows.size > 4096) this.#flows.delete(this.#flows.keys().next().value);
+	}
+	has(ip) {
+		if (!this.#flows.size) return false;
+		const k = flowKey(ip, true);
+		if (!k) return false;
+		const at = this.#flows.get(k);
+		if (at === void 0) return false;
+		if (performance.now() - at > 6e5) {
+			this.#flows.delete(k);
+			return false;
+		}
+		return true;
+	}
+	clear() {
+		this.#flows.clear();
+	}
+};
+function flowKey(ip, inbound) {
+	if (ip.length < 20 || (u16(ip, 6) & 8191) !== 0) return null;
+	const ihl = (ip[0] & 15) * 4, proto = ip[9];
+	if (ip.length < ihl + 8) return null;
+	if (proto === PROTO_TCP$1 || proto === PROTO_UDP$1) {
+		const sport = u16(ip, ihl), dport = u16(ip, ihl + 2);
+		return inbound ? `${proto}/${u32(ip, 12)}/${sport}/${dport}` : `${proto}/${u32(ip, 16)}/${dport}/${sport}`;
+	}
+	if (proto !== PROTO_ICMP$1) return null;
+	const type = ip[ihl];
+	if (type === 0 || type === 8) return `1/${u32(ip, inbound ? 12 : 16)}/0/${u16(ip, ihl + 4)}`;
+	if (inbound && (type === 3 || type === 11 || type === 12) && ip.length >= ihl + 8 + 28) return flowKey(ip.subarray(ihl + 8), false);
+	return null;
+}
+function parsePrefix(p) {
+	const [a, b] = p.split("/");
+	const parts = a.split(".").map(Number);
+	if (parts.length !== 4 || parts.some((x) => !(x >= 0 && x <= 255))) return null;
+	const n = b === void 0 ? 32 : Number(b);
+	const ip = (parts[0] << 24 | parts[1] << 16 | parts[2] << 8 | parts[3]) >>> 0;
+	const mask = n === 0 ? 0 : 4294967295 << 32 - n >>> 0;
+	return {
+		lo: (ip & mask) >>> 0,
+		hi: (ip | ~mask) >>> 0
+	};
+}
+const inRanges = (rs, ip) => rs.some((r) => ip >= r.lo && ip <= r.hi);
+var RemoteTunnel = class {
+	ipv4 = 0;
+	guestAddress = 0;
+	mtu = TUNNEL_MTU;
+	onPacket = null;
+	#post;
+	#onReset;
+	#out = [];
+	#bytes = 0;
+	#claims = [];
+	#routes = [];
+	#names = /* @__PURE__ */ new Map();
+	#suffixes = [];
+	#known = false;
+	exitDNS = null;
+	constructor(post, config, onReset) {
+		this.#post = post;
+		this.#onReset = onReset;
+		if (config) this.configure(config);
+	}
+	guestReset() {
+		this.guestAddress = 0;
+		this.#onReset?.();
+	}
+	configure(c) {
+		this.guestAddress = c.guest ? parsePrefix(c.guest).lo : 0;
+		this.#suffixes = c.suffixes ?? [];
+		this.#known = !!c.known;
+		this.ipv4 = c.ipv4 ? parsePrefix(c.ipv4).lo : 0;
+		this.mtu = c.mtu || 1280;
+		this.#claims = c.claims.map(parsePrefix).filter((r) => !!r);
+		this.#routes = c.routes.map(parsePrefix).filter((r) => !!r);
+		this.#names = new Map(Object.entries(c.names));
+		this.exitDNS = c.exitDNS ? c.exitDNS.map((r) => ({
+			ip: r.ip >>> 0,
+			port: r.port
+		})) : null;
+	}
+	routesIPv4(dst) {
+		return inRanges(this.#claims, dst) || inRanges(this.#routes, dst);
+	}
+	sendPacket(ip) {
+		if (!this.ipv4 || ip.length < 20 || !inRanges(this.#routes, u32(ip, 16))) return false;
+		const own = ip.byteOffset === 0 && ip.byteLength === ip.buffer.byteLength ? ip : ip.slice();
+		this.#bytes += own.length;
+		if (this.#out.push(own) === 1) queueMicrotask(() => this.flush());
+		if (this.#bytes >= 65536 || this.#out.length >= 64) this.flush();
+		return true;
+	}
+	flush() {
+		const packets = this.#out;
+		this.#out = [];
+		this.#bytes = 0;
+		if (packets.length) this.#post(packets);
+	}
+	deliver(packets) {
+		const to = this.onPacket;
+		if (to) for (const p of packets) to(p);
+	}
+	resolve(name) {
+		return resolveTunnelName(this.#names, this.#suffixes, this.#known, name);
+	}
+};
 const ETH_ARP = 2054;
 const ETH_IP = 2048;
 const PROTO_ICMP = 1;
@@ -18346,6 +24034,14 @@ const SNDBUF_HIGH = 524288;
 const RTO_MS = 1e3;
 const RTO_MAX_MS = 8e3;
 const MAX_RETRIES = 8;
+const UDP_IDLE_MS = 6e4;
+const UDP_MAX_FLOWS = 256;
+const QUAD100 = 1684300900;
+const PING_TIMEOUT_MS = 3e3;
+const MAX_PINGS = 64;
+const DNS_FORWARD_MS = 2e3;
+const DNS_FORWARD_MAX = 256;
+const DNS_FORWARD_PORT = 61e3;
 var TcpConn = class {
 	stack;
 	key;
@@ -18604,6 +24300,8 @@ var TcpConn = class {
 };
 var NetStack = class {
 	backend;
+	tunnel;
+	rewritten = new RewrittenFlows();
 	log;
 	hostLoopback;
 	mtu;
@@ -18616,11 +24314,17 @@ var NetStack = class {
 	dns;
 	guest;
 	tcp;
+	udp;
+	udpSweep;
+	udpError;
+	pings;
+	dnsForwards = /* @__PURE__ */ new Map();
 	ipId;
 	output;
 	stats;
 	constructor(opts) {
 		this.backend = opts.backend;
+		this.tunnel = opts.tunnel;
 		this.log = opts.log;
 		this.hostLoopback = opts.hostLoopback ?? false;
 		this.mtu = opts.mtu;
@@ -18633,14 +24337,23 @@ var NetStack = class {
 		this.dns = ip4$1("10.0.2.3");
 		this.guest = ip4$1("10.0.2.15");
 		this.tcp = /* @__PURE__ */ new Map();
+		this.udp = /* @__PURE__ */ new Map();
+		this.udpSweep = null;
+		this.udpError = null;
+		this.pings = 0;
 		this.ipId = 1;
 		this.output = () => {};
 		this.stats = {
 			rx: 0,
 			tx: 0,
 			tcpOpened: 0,
+			udpOpened: 0,
 			dns: 0
 		};
+		if (this.tunnel) {
+			this.stats.tunnel = newTunnelStats();
+			this.tunnel.onPacket = (ip) => this.tunnelInput(ip);
+		}
 	}
 	attach(kernel) {
 		this.output = (frame) => kernel.receiveFrame(frame);
@@ -18654,14 +24367,22 @@ var NetStack = class {
 		}
 	}
 	close() {
+		if (this.tunnel?.onPacket) this.tunnel.onPacket = null;
+		for (const fw of this.dnsForwards.values()) clearTimeout(fw.timer);
+		this.dnsForwards.clear();
 		for (const c of [...this.tcp.values()]) c.close();
+		for (const fl of [...this.udp.values()]) this.udpClose(fl);
 	}
 	emit(frame) {
 		this.stats.tx++;
 		this.output(frame);
 	}
+	ownRange(ip) {
+		return (ip & this.mask) >>> 0 === this.net || ip >>> 24 === 0 || ip >>> 24 === 127 || ip >>> 28 >= 14 || ip === QUAD100 || ip >>> 17 === 25353 || ip >>> 8 === 12989284;
+	}
 	backendHost(ip) {
 		if (ip === this.gw) return this.hostLoopback ? "127.0.0.1" : null;
+		if (ip === QUAD100 && this.tunnel) return null;
 		if ((ip & this.mask) >>> 0 === this.net) return null;
 		if (ip === 4294967295 || ip >>> 28 === 14 || ip >>> 24 === 0 || ip >>> 24 === 127) return null;
 		return ip4str(ip);
@@ -18700,16 +24421,147 @@ var NetStack = class {
 		if (f.length < 34 || f[14] >> 4 !== 4) return;
 		const ihl = (f[14] & 15) * 4;
 		const total = dv.getUint16(16);
-		if ((dv.getUint16(20) & 16383) !== 0) return;
 		const proto = f[23];
 		const src = dv.getUint32(26), dst = dv.getUint32(30);
 		const l4 = 14 + ihl;
 		const end = Math.min(f.length, total ? 14 + total : f.length);
 		if (end < l4) return;
+		const t = this.tunnel;
+		if (t && !this.ownRange(dst) && t.routesIPv4(dst)) {
+			this.guestMac = f.slice(6, 12);
+			if (src === this.guest) return this.tunnelOutput(t, f, l4, end, src);
+			if (t.ipv4 && src === t.ipv4) return this.tunnelOutput(t, f, l4, end, src);
+			this.stats.tunnel.badSource++;
+			return;
+		}
+		if ((dst >>> 17 === 25353 || dst >>> 8 === 12989284) && t?.exitDNS) {
+			this.stats.tunnel.noRoute++;
+			if (proto === PROTO_TCP && end - l4 >= 20 && (f[l4 + 13] & 18) !== SYN) {
+				this.tcp.get(`${dv.getUint16(l4)}/${dst}/${dv.getUint16(l4 + 2)}`)?.close();
+				return this.tcpInput(f, dv, src, dst, l4, end);
+			}
+			return this.icmpUnreachable(f.subarray(14, Math.min(end, l4 + 8)), src, this.gw, 1);
+		}
+		if ((dv.getUint16(20) & 16383) !== 0) return;
 		this.guestMac = f.slice(6, 12);
 		if (proto === PROTO_TCP) this.tcpInput(f, dv, src, dst, l4, end);
 		else if (proto === PROTO_UDP) this.udpInput(f, dv, src, dst, l4, end);
 		else if (proto === PROTO_ICMP) this.icmpInput(f, dv, src, dst, l4, end);
+	}
+	tunnelOutput(t, f, l4, end, src) {
+		const st = this.stats.tunnel;
+		const mtu = t.mtu ?? 1280;
+		const quote = f.subarray(14, Math.min(end, l4 + 8));
+		if (!t.ipv4) {
+			st.noRoute++;
+			return this.icmpUnreachable(quote, src, this.gw, 1);
+		}
+		const rewrite = src === this.guest;
+		const out = tunnelEgress(f.slice(14, end), t.ipv4, mtu, st);
+		if (out === null) return;
+		if (out === "frag-needed") {
+			st.fragNeeded++;
+			return this.icmpUnreachable(quote, src, this.gw, 4, mtu);
+		}
+		const self = rewrite && (f[30] << 24 | f[31] << 16 | f[32] << 8 | f[33]) >>> 0 === t.ipv4;
+		if (rewrite && !self) this.rewritten.note(out[0]);
+		else if (!rewrite) st.passed += out.length;
+		for (const p of out) {
+			if (self) {
+				this.tunnelInput(p, true);
+				continue;
+			}
+			if (!t.sendPacket(p)) {
+				st.noRoute++;
+				return this.icmpUnreachable(quote, src, this.gw, 1);
+			}
+			st.tx++;
+			st.txBytes += p.length;
+		}
+	}
+	tunnelInput(ip, hairpin = false) {
+		const t = this.tunnel, st = this.stats.tunnel;
+		const total = ip.length >= 4 ? Math.min(ip.length, ip[2] << 8 | ip[3]) : 0;
+		const src = total >= 20 ? (ip[12] << 24 | ip[13] << 16 | ip[14] << 8 | ip[15]) >>> 0 : 0;
+		if (total < 20 || this.ownRange(src) || src === t.ipv4 && !hairpin) {
+			st.dropped++;
+			return;
+		}
+		if (this.dnsForwards.size && ip[9] === PROTO_UDP && this.dnsReply(ip.subarray(0, total), src)) return;
+		const f = new Uint8Array(14 + total);
+		f.set(this.guestMac, 0);
+		f.set(this.gwMac, 6);
+		f[12] = 8;
+		f[13] = 0;
+		f.set(ip.subarray(0, total), 14);
+		const owned = !!t.ipv4 && t.guestAddress === t.ipv4;
+		st.mode = owned ? "address" : "rewrite";
+		const pass = owned && !hairpin && !this.rewritten.has(ip);
+		const mtu = t.mtu ?? 1280;
+		if (!t.ipv4 || !(pass ? tunnelPass(f.subarray(14), t.ipv4, mtu) : tunnelIngress(f.subarray(14), t.ipv4, this.guest, mtu))) {
+			st.dropped++;
+			return;
+		}
+		if (pass) st.passed++;
+		st.rx++;
+		st.rxBytes += total;
+		this.emit(f);
+	}
+	dnsForward(q, servers) {
+		const t = this.tunnel, st = this.stats.tunnel;
+		if (!servers.length || !t.ipv4 || this.dnsForwards.size >= DNS_FORWARD_MAX) return Promise.resolve(null);
+		let port = 0;
+		for (let i = 0; i < 32 && (!port || this.dnsForwards.has(port)); i++) port = DNS_FORWARD_PORT + Math.floor(Math.random() * 4536);
+		if (this.dnsForwards.has(port)) return Promise.resolve(null);
+		return new Promise((resolve) => {
+			let i = -1;
+			const fw = {
+				id: q[0] << 8 | q[1],
+				servers,
+				timer: void 0,
+				done: (r) => {
+					clearTimeout(fw.timer);
+					if (this.dnsForwards.get(port) === fw) this.dnsForwards.delete(port);
+					resolve(r);
+				}
+			};
+			this.dnsForwards.set(port, fw);
+			const next = () => {
+				while (++i < servers.length && this.dnsForwards.get(port) === fw) {
+					const s = servers[i];
+					const [f, dv] = this.ipFrame(t.ipv4, s.ip, PROTO_UDP, 8 + q.length);
+					dv.setUint16(34, port);
+					dv.setUint16(36, s.port);
+					dv.setUint16(38, 8 + q.length);
+					f.set(q, 42);
+					dv.setUint16(40, this.l4csum(f, t.ipv4, s.ip, PROTO_UDP, 34, 8 + q.length) || 65535);
+					const p = f.slice(14);
+					if (!t.sendPacket(p)) continue;
+					st.tx++;
+					st.txBytes += p.length;
+					fw.timer = setTimeout(next, DNS_FORWARD_MS);
+					return;
+				}
+				if (this.dnsForwards.get(port) === fw) fw.done(null);
+			};
+			next();
+		});
+	}
+	dnsReply(ip, src) {
+		const ihl = (ip[0] & 15) * 4;
+		if (ip.length < ihl + 8 || ((ip[6] << 8 | ip[7]) & 16383) !== 0) return false;
+		const sport = ip[ihl] << 8 | ip[ihl + 1], dport = ip[ihl + 2] << 8 | ip[ihl + 3];
+		const fw = this.dnsForwards.get(dport);
+		const dst = (ip[16] << 24 | ip[17] << 16 | ip[18] << 8 | ip[19]) >>> 0;
+		if (!fw || dst !== this.tunnel.ipv4) return false;
+		const len = Math.min(ip.length, ihl + (ip[ihl + 4] << 8 | ip[ihl + 5]));
+		const msg = ip.subarray(ihl + 8, len);
+		if (msg.length >= 12 && (msg[0] << 8 | msg[1]) === fw.id && msg[2] & 128 && fw.servers.some((s) => s.ip === src && s.port === sport)) {
+			this.stats.tunnel.rx++;
+			this.stats.tunnel.rxBytes += ip.length;
+			fw.done(msg.slice());
+		}
+		return true;
 	}
 	ipFrame(src, dst, proto, l4len, dstMac = this.guestMac) {
 		const f = new Uint8Array(34 + l4len);
@@ -18757,20 +24609,36 @@ var NetStack = class {
 		this.emit(f);
 	}
 	icmpInput(f, _dv, src, dst, l4, end) {
-		if (f[l4] !== 8 || dst !== this.gw && dst !== this.dns) return;
-		const len = end - l4;
-		const [r, rv] = this.ipFrame(dst, src, PROTO_ICMP, len);
-		r.set(f.subarray(l4, end), 34);
+		if (f[l4] !== 8 || end - l4 < 8) return;
+		if (dst === this.gw || dst === this.dns) return this.echoReply(f.subarray(l4, end), dst, src);
+		const host = this.backendHost(dst);
+		if (host === null) return;
+		const ping = this.backend.ping;
+		if (!ping) return this.icmpUnreachable(f.subarray(14, l4 + 8), src, this.gw, 13);
+		if (this.pings >= MAX_PINGS) return;
+		this.pings++;
+		const msg = f.slice(l4, end);
+		new Promise((r) => r(ping.call(this.backend, host, PING_TIMEOUT_MS))).then((ok) => {
+			this.pings--;
+			if (ok) this.echoReply(msg, dst, src);
+		}, () => {
+			this.pings--;
+		});
+	}
+	echoReply(msg, src, dst) {
+		const len = msg.length;
+		const [r, rv] = this.ipFrame(src, dst, PROTO_ICMP, len);
+		r.set(msg, 34);
 		r[34] = 0;
 		rv.setUint16(36, 0);
 		rv.setUint16(36, fold(sum16(r, 34, len)));
 		this.emit(r);
 	}
-	icmpUnreachable(f, l4, src, dst, code) {
-		const quote = f.subarray(14, Math.min(f.length, l4 + 8));
+	icmpUnreachable(quote, src, dst, code, mtu = 0) {
 		const [r, rv] = this.ipFrame(dst, src, PROTO_ICMP, 8 + quote.length);
 		r[34] = 3;
 		r[35] = code;
+		rv.setUint16(40, mtu);
 		r.set(quote, 42);
 		rv.setUint16(36, fold(sum16(r, 34, 8 + quote.length)));
 		this.emit(r);
@@ -18780,12 +24648,84 @@ var NetStack = class {
 		const sport = dv.getUint16(l4), dport = dv.getUint16(l4 + 2);
 		const payload = f.subarray(l4 + 8, Math.min(end, l4 + dv.getUint16(l4 + 4)));
 		if (dport === 67) return this.dhcp(payload);
-		if (dport === 53 && (dst === this.dns || dst === this.gw)) {
+		if (dport === 53 && (dst === this.dns || dst === this.gw || dst === QUAD100 && this.tunnel)) {
 			this.dnsQuery(payload, src, sport, dst);
 			return;
 		}
 		if (dst === 4294967295 || dst >>> 28 === 14) return;
-		this.icmpUnreachable(f, l4, src, dst, 3);
+		const quote = f.subarray(14, l4 + 8);
+		const host = this.backend.udp ? this.backendHost(dst) : null;
+		if (host === null) return this.icmpUnreachable(quote, src, dst, 3);
+		this.udpForward(quote, sport, dst, dport, host, payload);
+	}
+	udpForward(quote, sport, dst, dport, host, payload) {
+		const fl = this.udp.get(`${sport}/${dst}/${dport}`) ?? this.udpOpen(sport, dst, dport, host, quote);
+		if (!fl) return;
+		fl.quote = quote;
+		this.udpTouch(fl);
+		fl.sock.send(payload);
+	}
+	udpOpen(gport, ip, port, host, quote) {
+		if (this.udp.size >= UDP_MAX_FLOWS) this.udpClose(this.udp.values().next().value);
+		const flow = {
+			key: `${gport}/${ip}/${port}`,
+			gport,
+			ip,
+			port,
+			sock: void 0,
+			quote,
+			lastActive: 0,
+			closed: false
+		};
+		this.stats.udpOpened++;
+		flow.sock = this.backend.udp({
+			host,
+			port
+		}, {
+			onMessage: (u8) => {
+				if (flow.closed) return;
+				this.udpError = null;
+				this.udpTouch(flow);
+				this.sendUdp(ip, port, this.guest, gport, u8);
+			},
+			onClose: (err) => {
+				if (flow.closed) return;
+				this.udpClose(flow);
+				if (err?.code === "ECONNREFUSED") this.icmpUnreachable(flow.quote, this.guest, ip, 3);
+				else if (err && (err.message ?? String(err)) !== this.udpError) {
+					this.udpError = err.message ?? String(err);
+					this.log?.(`[net] udp ${ip4str(ip)}:${port}: ${this.udpError}`);
+				}
+			}
+		});
+		if (flow.closed) return void 0;
+		if (!this.udpSweep) {
+			this.udpSweep = setInterval(() => this.udpExpire(), UDP_IDLE_MS / 4);
+			this.udpSweep.unref?.();
+		}
+		return flow;
+	}
+	udpTouch(fl) {
+		this.udp.delete(fl.key);
+		this.udp.set(fl.key, fl);
+		fl.lastActive = performance.now();
+	}
+	udpExpire() {
+		const old = performance.now() - UDP_IDLE_MS;
+		for (const fl of this.udp.values()) {
+			if (fl.lastActive >= old) break;
+			this.udpClose(fl);
+		}
+	}
+	udpClose(fl) {
+		if (fl.closed) return;
+		fl.closed = true;
+		if (this.udp.get(fl.key) === fl) this.udp.delete(fl.key);
+		fl.sock?.close();
+		if (!this.udp.size && this.udpSweep) {
+			clearInterval(this.udpSweep);
+			this.udpSweep = null;
+		}
 	}
 	dhcp(p) {
 		if (p.length < 240 || p[0] !== 1) return;
@@ -18805,6 +24745,7 @@ var NetStack = class {
 			8: 5
 		}[type];
 		if (!reply) return;
+		if (type === 1) this.tunnel?.guestReset?.();
 		const opts = [
 			53,
 			1,
@@ -18859,7 +24800,22 @@ var NetStack = class {
 		const name = labels.join(".");
 		this.stats.dns++;
 		let rcode = 0, addrs = [];
-		if (qtype === 1 && qclass === 1) try {
+		const own = qclass === 1 ? this.tunnel?.resolve?.(name.toLowerCase()) : void 0;
+		const exit = own === void 0 && qtype !== 28 ? this.tunnel?.exitDNS : void 0;
+		if (exit) {
+			const r = await this.dnsForward(q.slice(), exit);
+			const st = this.stats.tunnel;
+			if (r) {
+				st.dnsForwarded++;
+				return this.sendUdp(dst, 53, src, sport, r);
+			}
+			st.dnsFailed++;
+			rcode = 2;
+		} else if (own === null) rcode = 2;
+		else if (own) {
+			if (!own.length) rcode = 3;
+			else if (qtype === 1) addrs = own.filter((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+		} else if (qtype === 1 && qclass === 1) try {
 			addrs = await this.backend.lookup(name);
 			addrs = addrs.filter((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
 			if (!addrs.length) rcode = 3;
@@ -18936,6 +24892,622 @@ var NetStack = class {
 			fake.rcvNxt = seqAdd(seg.seq, payload.length + (seg.flags & FIN ? 1 : 0));
 			this.sendTcp(fake, 20, 0, 0, null, 0);
 		}
+	}
+};
+const BLOCK = 4096;
+const OPFS_EXTENT = 8388608;
+const SLOT = 4096;
+const MAGIC = "KWOPFSH1";
+const META = "meta";
+const ZEROS = /* @__PURE__ */ new Uint8Array(1048576);
+const noop = () => {};
+var DiskInUseError = class extends Error {
+	name = "DiskInUseError";
+};
+const newUid = () => Array.from(crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+let crcTable;
+function crc32(b) {
+	if (!crcTable) {
+		crcTable = /* @__PURE__ */ new Uint32Array(256);
+		for (let n = 0; n < 256; n++) {
+			let c = n;
+			for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+			crcTable[n] = c >>> 0;
+		}
+	}
+	let c = 4294967295;
+	for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ c >>> 8;
+	return (c ^ 4294967295) >>> 0;
+}
+function encodeHeaderSlot(h) {
+	const json = new TextEncoder().encode(JSON.stringify(h));
+	if (json.length > 4080) throw new Error("opfs disk: header too large");
+	const out = new Uint8Array(SLOT);
+	for (let i = 0; i < 8; i++) out[i] = MAGIC.charCodeAt(i);
+	const dv = new DataView(out.buffer);
+	dv.setUint32(8, json.length, true);
+	dv.setUint32(12, crc32(json), true);
+	out.set(json, 16);
+	return out;
+}
+function decodeSlot(s) {
+	if (s.length < 16) return null;
+	for (let i = 0; i < 8; i++) if (s[i] !== MAGIC.charCodeAt(i)) return null;
+	const dv = new DataView(s.buffer, s.byteOffset, s.length);
+	const len = dv.getUint32(8, true);
+	if (len > s.length - 16) return null;
+	const json = s.subarray(16, 16 + len);
+	if (crc32(json) !== dv.getUint32(12, true)) return null;
+	try {
+		const h = JSON.parse(new TextDecoder().decode(json));
+		if (h?.v !== 1 || !Number.isSafeInteger(h.seq) || typeof h.identity !== "string" || !Number.isSafeInteger(h.size) || !Number.isSafeInteger(h.extent) || h.extent <= 0 || h.extent % BLOCK || typeof h.uid !== "string" || !Number.isSafeInteger(h.gen)) return null;
+		return h;
+	} catch {
+		return null;
+	}
+}
+function decodeHeader(bytes) {
+	const a = decodeSlot(bytes.subarray(0, SLOT)), b = decodeSlot(bytes.subarray(SLOT, 2 * SLOT));
+	if (a && b) return a.seq >= b.seq ? a : b;
+	return a ?? b;
+}
+function readAll(f, buf, at) {
+	let n = 0;
+	while (n < buf.length) {
+		const k = f.read(buf.subarray(n), { at: at + n });
+		if (k <= 0) break;
+		n += k;
+	}
+	return n;
+}
+const extentName = (x) => `e${x}`;
+const isInUse = (e) => e?.name === "DiskInUseError";
+var OpfsDisk = class OpfsDisk {
+	name;
+	dir;
+	size = 0;
+	flags = 14;
+	log;
+	onError;
+	header;
+	complete;
+	extent;
+	maxOpen;
+	flushes = new FlushTracker();
+	stats = {
+		reads: 0,
+		writes: 0,
+		flushes: 0,
+		extentFlushes: 0,
+		waits: 0,
+		opens: 0,
+		creates: 0,
+		deletes: 0,
+		evictions: 0,
+		zeroBytes: 0,
+		headerWrites: 0,
+		errors: 0
+	};
+	notice;
+	seeded = false;
+	detached = false;
+	#meta;
+	#present = /* @__PURE__ */ new Set();
+	#open = /* @__PURE__ */ new Map();
+	#sizes = /* @__PURE__ */ new Map();
+	#dirty = /* @__PURE__ */ new Set();
+	#tails = /* @__PURE__ */ new Map();
+	#sealed = true;
+	constructor(dir, meta, header, names, { name, log, onError, maxOpen = 128 }) {
+		this.dir = dir;
+		this.name = name;
+		this.log = log ?? ((m) => console.warn(m));
+		this.onError = onError ?? null;
+		this.maxOpen = Math.max(1, maxOpen);
+		this.#meta = meta;
+		this.header = header;
+		this.complete = !!header?.complete;
+		this.extent = header?.extent ?? 8388608;
+		if (this.complete) this.size = header.size;
+		for (const n of names) {
+			const m = /^e(\d+)$/.exec(n);
+			if (m) this.#present.add(Number(m[1]));
+		}
+	}
+	static async open(dir, opts) {
+		const until = Date.now() + (opts.waitMs ?? 5e3);
+		let meta;
+		for (;;) try {
+			meta = await dir.open(META, true);
+			break;
+		} catch (e) {
+			if (!isInUse(e) || Date.now() >= until) {
+				if (isInUse(e)) throw new DiskInUseError(`${opts.name} is in use (open in another tab or worker)`);
+				throw e;
+			}
+			await new Promise((r) => setTimeout(r, 100));
+		}
+		try {
+			const head = new Uint8Array(2 * SLOT);
+			const n = readAll(meta, head, 0);
+			const header = decodeHeader(head.subarray(0, n));
+			const disk = new OpfsDisk(dir, meta, header, await dir.list(), opts);
+			await disk.measure();
+			return disk;
+		} catch (e) {
+			try {
+				meta.close();
+			} catch {}
+			throw e;
+		}
+	}
+	get identity() {
+		return this.complete ? this.header.identity : void 0;
+	}
+	get uid() {
+		return this.complete ? this.header.uid : void 0;
+	}
+	get gen() {
+		return this.header?.gen ?? 0;
+	}
+	get persistent() {
+		return !this.detached && this.complete;
+	}
+	get flushSeq() {
+		return this.flushes.flushSeq;
+	}
+	whenFlushed(after) {
+		return this.flushes.whenFlushed(after);
+	}
+	get saving() {
+		return this.#tails.size ? Promise.all(this.#tails.values()).then(noop) : null;
+	}
+	get extents() {
+		return this.#present.size;
+	}
+	get storedBytes() {
+		let n = 0;
+		for (const x of this.#present) n += this.#sizes.get(x) ?? 0;
+		return n;
+	}
+	async measure() {
+		const size = this.dir.size?.bind(this.dir);
+		await Promise.all([...this.#present].filter((x) => !this.#open.has(x) && !this.#sizes.has(x)).map(async (x) => {
+			if (size) this.#sizes.set(x, await size(extentName(x)).catch(() => 0));
+		}));
+		return this.storedBytes;
+	}
+	#writeHeader(h) {
+		const meta = this.#meta;
+		if (!meta) throw new Error(`${this.name}: closed`);
+		const next = {
+			v: 1,
+			...h,
+			seq: (this.header?.seq ?? 0) + 1,
+			updated: Date.now()
+		};
+		meta.write(encodeHeaderSlot(next), { at: (next.seq & 1) * SLOT });
+		meta.flush();
+		this.stats.headerWrites++;
+		this.header = next;
+	}
+	#check() {
+		if (this.detached) throw new Error(`${this.name}: detached`);
+		if (!this.complete) throw new Error(`${this.name}: not formatted`);
+	}
+	#fail(e) {
+		this.stats.errors++;
+		const err = e;
+		this.log(`[host] ${this.name}: ${err?.name ?? "error"}: ${err?.message ?? e}`);
+		try {
+			this.onError?.(e);
+		} catch {}
+	}
+	#touch() {
+		if (!this.#sealed) return;
+		const h = this.header;
+		this.#writeHeader({
+			...h,
+			gen: h.gen + 1
+		});
+		this.#sealed = false;
+	}
+	#serial(x, fn) {
+		const tail = this.#tails.get(x);
+		const r = tail ? tail.then(fn) : fn();
+		if (r instanceof Promise) {
+			const done = () => {
+				if (this.#tails.get(x) === t) this.#tails.delete(x);
+			};
+			const t = r.then(done, done);
+			this.#tails.set(x, t);
+		}
+		return r;
+	}
+	#ready(x, create) {
+		return !this.#tails.has(x) && (this.#open.has(x) || !create && !this.#present.has(x));
+	}
+	#file(x, create) {
+		const f = this.#open.get(x);
+		if (f) {
+			this.#open.delete(x);
+			this.#open.set(x, f);
+			return f;
+		}
+		if (!create && !this.#present.has(x)) return null;
+		return this.#openExtent(x, create);
+	}
+	async #openExtent(x, create) {
+		const had = this.#present.has(x);
+		let f;
+		try {
+			f = await this.dir.open(extentName(x), create);
+		} catch (e) {
+			if (!create && e?.name === "NotFoundError") {
+				this.#present.delete(x);
+				this.#sizes.delete(x);
+				return null;
+			}
+			throw e;
+		}
+		if (!this.#meta) {
+			try {
+				f.close();
+			} catch {}
+			throw new Error(`${this.name}: closed`);
+		}
+		this.stats.opens++;
+		if (!had) this.stats.creates++;
+		this.#evict();
+		this.#open.set(x, f);
+		this.#present.add(x);
+		this.#sizes.set(x, f.getSize());
+		return f;
+	}
+	#evict() {
+		if (this.#open.size < this.maxOpen) return;
+		for (const [x, f] of this.#open) {
+			if (this.#open.size < this.maxOpen) break;
+			if (this.#tails.has(x)) continue;
+			if (this.#dirty.has(x)) {
+				f.flush();
+				this.stats.extentFlushes++;
+				this.#dirty.delete(x);
+			}
+			f.close();
+			this.#open.delete(x);
+			this.stats.evictions++;
+		}
+	}
+	#pieces(off, len) {
+		const out = [];
+		const E = this.extent;
+		for (let p = off; p < off + len;) {
+			const x = Math.floor(p / E), e = Math.min(off + len, (x + 1) * E);
+			out.push([
+				x,
+				p - x * E,
+				p - off,
+				e - off
+			]);
+			p = e;
+		}
+		return out;
+	}
+	#put(f, x, data, at) {
+		const n = f.write(data, { at });
+		if (n !== data.length) throw new Error(`${this.name}: short write to extent ${x} (${n} of ${data.length} bytes)`);
+		if (at + n > (this.#sizes.get(x) ?? 0)) this.#sizes.set(x, at + n);
+		this.#dirty.add(x);
+	}
+	#zeroIn(f, x, at, n) {
+		const end = Math.min(at + n, f.getSize());
+		for (let p = at; p < end; p += ZEROS.length) {
+			const k = Math.min(ZEROS.length, end - p);
+			this.#put(f, x, ZEROS.subarray(0, k), p);
+			this.stats.zeroBytes += k;
+		}
+	}
+	async #drop(x) {
+		if (!this.#present.has(x)) return;
+		const f = this.#open.get(x);
+		if (f) {
+			this.#open.delete(x);
+			try {
+				f.close();
+			} catch {}
+		}
+		this.#dirty.delete(x);
+		await this.dir.remove(extentName(x));
+		this.#present.delete(x);
+		this.#sizes.delete(x);
+		this.stats.deletes++;
+	}
+	async #idle() {
+		while (this.#tails.size) await Promise.all(this.#tails.values());
+	}
+	#flushDirty() {
+		for (const x of [...this.#dirty]) {
+			this.#open.get(x)?.flush();
+			this.stats.extentFlushes++;
+			this.#dirty.delete(x);
+		}
+	}
+	#closeExtents() {
+		for (const f of this.#open.values()) try {
+			f.close();
+		} catch {}
+		this.#open.clear();
+	}
+	read(off, views) {
+		this.#check();
+		this.stats.reads++;
+		let waits = null;
+		let o = off;
+		for (const v of views) {
+			for (const [x, at, s, e] of this.#pieces(o, v.length)) {
+				const sub = v.subarray(s, e);
+				const run = (f) => {
+					const n = f ? readAll(f, sub, at) : 0;
+					if (n < sub.length) sub.fill(0, n);
+				};
+				const r = this.#serial(x, () => {
+					const f = this.#file(x, false);
+					return f instanceof Promise ? f.then(run) : run(f);
+				});
+				if (r instanceof Promise) (waits ??= []).push(r);
+			}
+			o += v.length;
+		}
+		if (!waits) return;
+		this.stats.waits++;
+		return Promise.all(waits).then(noop);
+	}
+	write(off, views) {
+		this.#check();
+		try {
+			this.#touch();
+		} catch (e) {
+			this.#fail(e);
+			throw e;
+		}
+		this.stats.writes++;
+		let waits = null;
+		let o = off;
+		for (const v of views) {
+			for (const [x, at, s, e] of this.#pieces(o, v.length)) {
+				const data = this.#ready(x, true) ? v.subarray(s, e) : v.slice(s, e);
+				const run = (f) => this.#put(f, x, data, at);
+				let r;
+				try {
+					r = this.#serial(x, () => {
+						const f = this.#file(x, true);
+						return f instanceof Promise ? f.then(run) : run(f);
+					});
+				} catch (err) {
+					this.#fail(err);
+					throw err;
+				}
+				if (r instanceof Promise) (waits ??= []).push(r.catch((err) => {
+					this.#fail(err);
+					throw err;
+				}));
+			}
+			o += v.length;
+		}
+		if (!waits) return;
+		this.stats.waits++;
+		return Promise.all(waits);
+	}
+	discard(off, len) {
+		return this.writeZeroes(off, len);
+	}
+	writeZeroes(off, len) {
+		this.#check();
+		try {
+			this.#touch();
+		} catch (e) {
+			this.#fail(e);
+			throw e;
+		}
+		let waits = null;
+		for (const [x, at, s, e] of this.#pieces(off, len)) {
+			const span = Math.min(this.extent, this.size - x * this.extent);
+			const whole = at === 0 && e - s >= span;
+			let r;
+			try {
+				r = this.#serial(x, () => {
+					if (!this.#present.has(x)) return;
+					if (whole) return this.#drop(x);
+					const f = this.#file(x, false);
+					const run = (h) => {
+						if (h) this.#zeroIn(h, x, at, e - s);
+					};
+					return f instanceof Promise ? f.then(run) : run(f);
+				});
+			} catch (err) {
+				this.#fail(err);
+				throw err;
+			}
+			if (r instanceof Promise) (waits ??= []).push(r.catch((err) => {
+				this.#fail(err);
+				throw err;
+			}));
+		}
+		if (!waits) return;
+		this.stats.waits++;
+		return Promise.all(waits);
+	}
+	flush() {
+		this.#check();
+		const seq = this.flushes.begin();
+		this.stats.flushes++;
+		const run = () => {
+			try {
+				this.#flushDirty();
+			} catch (e) {
+				this.#fail(e);
+				throw e;
+			}
+			this.flushes.done(seq);
+		};
+		if (!this.#tails.size) return run();
+		this.stats.waits++;
+		return Promise.all(this.#tails.values()).then(run);
+	}
+	snapshotState() {
+		if (!this.persistent) throw new Error(`${this.name}: detached, so a snapshot could not be checked against it`);
+		return {
+			name: this.name,
+			identity: `store ${this.name} ${this.identity} uid=${this.uid}`,
+			gen: this.gen
+		};
+	}
+	snapshotSeal() {
+		const state = this.snapshotState();
+		if (this.#tails.size) throw new Error(`${this.name}: a request is in flight`);
+		try {
+			this.#flushDirty();
+		} catch (e) {
+			this.#fail(e);
+			throw e;
+		}
+		this.#sealed = true;
+		return {
+			state,
+			done: Promise.resolve()
+		};
+	}
+	async beginFormat({ identity, size, uid = newUid(), gen = 0, origin, from }) {
+		if (!this.#meta) throw new Error(`${this.name}: closed`);
+		if (!(size > 0) || size % 512) throw new Error(`${this.name}: bad size ${size}`);
+		await this.#idle();
+		this.#closeExtents();
+		this.#dirty.clear();
+		this.complete = false;
+		this.extent = OPFS_EXTENT;
+		this.#writeHeader({
+			identity,
+			size,
+			extent: this.extent,
+			uid,
+			gen,
+			complete: false,
+			origin,
+			from,
+			created: Date.now()
+		});
+		for (const n of await this.dir.list()) if (n !== META) await this.dir.remove(n);
+		this.#present.clear();
+		this.#sizes.clear();
+		this.size = size;
+	}
+	async putBlocks(entries) {
+		if (this.complete || !this.header) throw new Error(`${this.name}: putBlocks() outside a format`);
+		const waits = [];
+		for (const [b, v] of entries) {
+			if (v.length !== BLOCK) throw new Error(`${this.name}: block ${b} is ${v.length} bytes`);
+			if ((b + 1) * BLOCK > this.size) throw new Error(`${this.name}: block ${b} is past the end`);
+			if (isZeroBlock(v)) continue;
+			const x = Math.floor(b * BLOCK / this.extent), at = b * BLOCK - x * this.extent;
+			const data = this.#ready(x, true) ? v : v.slice();
+			const run = (f) => this.#put(f, x, data, at);
+			const r = this.#serial(x, () => {
+				const f = this.#file(x, true);
+				return f instanceof Promise ? f.then(run) : run(f);
+			});
+			if (r instanceof Promise) waits.push(r);
+		}
+		await Promise.all(waits);
+	}
+	async completeFormat() {
+		if (this.complete || !this.header) throw new Error(`${this.name}: completeFormat() outside a format`);
+		await this.#idle();
+		this.#flushDirty();
+		this.#writeHeader({
+			...this.header,
+			complete: true
+		});
+		this.complete = true;
+		this.#sealed = true;
+	}
+	async format(f) {
+		await this.beginFormat(f);
+		const img = f.image;
+		if (img) {
+			if (img.blockSize !== BLOCK) throw new Error(`${this.name}: image block size ${img.blockSize}, need ${BLOCK}`);
+			const n = img.indices.length;
+			for (let i = 0; i < n; i += 256) {
+				const part = [];
+				for (let j = i; j < Math.min(n, i + 256); j++) part.push([img.indices[j], img.block(j)]);
+				await this.putBlocks(part);
+			}
+		}
+		await this.completeFormat();
+	}
+	grow(size, identity) {
+		this.#check();
+		if (size < this.size) throw new Error(`${this.name}: a disk never shrinks (${this.size} to ${size} bytes)`);
+		if (size % 512) throw new Error(`${this.name}: bad size ${size}`);
+		this.#writeHeader({
+			...this.header,
+			size,
+			identity
+		});
+		this.size = size;
+	}
+	async exportParts() {
+		this.#check();
+		await this.#idle();
+		const indices = [], parts = [];
+		for (const x of [...this.#present].sort((a, b) => a - b)) {
+			const span = Math.min(this.extent, this.size - x * this.extent);
+			if (span <= 0) continue;
+			await this.#serial(x, () => {
+				const run = (f) => {
+					if (!f) return;
+					const len = Math.min(span, f.getSize());
+					const buf = new Uint8Array(Math.ceil(len / BLOCK) * BLOCK);
+					readAll(f, buf.subarray(0, len), 0);
+					const list = [];
+					for (let p = 0; p < buf.length; p += BLOCK) {
+						const blk = buf.subarray(p, p + BLOCK);
+						if (isZeroBlock(blk)) continue;
+						indices.push((x * this.extent + p) / BLOCK);
+						list.push(blk);
+					}
+					if (list.length) parts.push(new Blob(list));
+				};
+				const f = this.#file(x, false);
+				return f instanceof Promise ? f.then(run) : run(f);
+			});
+		}
+		const head = kwsparseHeader(this.size, BLOCK, indices);
+		return {
+			size: this.size,
+			blocks: indices.length,
+			parts: [head, ...parts]
+		};
+	}
+	async detach() {
+		if (this.detached && !this.#meta) return;
+		this.detached = true;
+		await this.#idle();
+		this.close();
+	}
+	close() {
+		this.detached = true;
+		try {
+			this.#flushDirty();
+		} catch (e) {
+			this.#fail(e);
+		}
+		this.#closeExtents();
+		const meta = this.#meta;
+		this.#meta = null;
+		try {
+			meta?.close();
+		} catch {}
 	}
 };
 const FORWARD_HEADERS = [
@@ -19047,6 +25619,7 @@ function fetchRoutes(inner, routes, opts = {}) {
 		byIp.set(r.ip, r);
 	}
 	const conns = /* @__PURE__ */ new Set();
+	const innerPing = inner?.ping?.bind(inner);
 	function fetchFor(host, route, req, signal) {
 		if (typeof route !== "string") {
 			const headers = new Headers();
@@ -19230,7 +25803,18 @@ function fetchRoutes(inner, routes, opts = {}) {
 			buffered: 0
 		};
 	}
+	function refusedUdp(ev) {
+		ev.onClose(Object.assign(/* @__PURE__ */ new Error("connection refused"), { code: "ECONNREFUSED" }));
+		return {
+			send() {},
+			close() {}
+		};
+	}
+	const innerUdp = inner?.udp?.bind(inner);
 	return {
+		...innerUdp && { udp(addr, ev) {
+			return byIp.has(addr.host) || byName.has(normName(addr.host)) ? refusedUdp(ev) : innerUdp(addr, ev);
+		} },
 		lookup(name) {
 			const r = byName.get(normName(name));
 			if (r) return Promise.resolve([r.ip]);
@@ -19238,20 +25822,27 @@ function fetchRoutes(inner, routes, opts = {}) {
 		},
 		connect(addr, ev) {
 			const r = byIp.get(addr.host) ?? byName.get(normName(addr.host));
-			if (r) return addr.port === 80 ? serve(r.name, r.route, ev) : refused(ev, `connection refused (${r.name} serves port 80 only)`);
+			if (r && addr.port === 80) return serve(r.name, r.route, ev);
+			if (r) return inner ? inner.connect({
+				...addr,
+				host: r.name
+			}, ev) : refused(ev, `connection refused (${r.name} serves port 80 only)`);
 			return inner ? inner.connect(addr, ev) : refused(ev, "connection refused");
 		},
+		...innerPing && { ping: (host, timeoutMs) => byIp.has(host) ? Promise.resolve(true) : innerPing(host, timeoutMs) },
 		close() {
 			for (const abort of [...conns]) abort();
 			inner?.close?.();
 		}
 	};
 }
-const DEFAULT_WISP_SERVERS = Object.freeze(["wss://wisp.pi0.io:6680/"]);
 const isBrowser = () => typeof globalThis.document !== "undefined" || typeof globalThis.WorkerGlobalScope !== "undefined";
 const RETRY_MS$1 = 5e3;
 const HANDSHAKE_TIMEOUT_MS = 1e4;
 const MAX_PACKET = 65536;
+const UDP_WS_HIGH = 1 << 20;
+const TYPE_TCP = 1;
+const TYPE_UDP = 2;
 const FAKE_BASE = 3323068416;
 const FAKE_SIZE = 1 << 17;
 const enc$1 = new TextEncoder();
@@ -19278,7 +25869,6 @@ const isIPv4 = (s) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s);
 function wispBackend(url, opts = {}) {
 	const urls = typeof url === "string" ? [url] : [...url];
 	const log = opts.log ?? (() => {});
-	const name = (u) => DEFAULT_WISP_SERVERS.includes(u) ? "the default server" : u;
 	const wsInit = opts.headers && !isBrowser() ? { headers: opts.headers } : void 0;
 	let ws = null, ready = null, failedAt = -1e400, warned = false;
 	let initialCredit = 0;
@@ -19286,6 +25876,11 @@ function wispBackend(url, opts = {}) {
 	const streams = /* @__PURE__ */ new Map();
 	const nameToIp = /* @__PURE__ */ new Map(), ipToName = /* @__PURE__ */ new Map();
 	let nextFake = 1;
+	let udpWarned = false;
+	const touch = (name, ip) => {
+		nameToIp.delete(name);
+		nameToIp.set(name, ip);
+	};
 	let connecting = [];
 	function connectWs() {
 		if (ready) return ready;
@@ -19301,7 +25896,7 @@ function wispBackend(url, opts = {}) {
 				for (const s of sockets) s.close();
 				ready = null;
 				failedAt = performance.now();
-				if (!warned) log(`[net] wisp ${urls.length > 1 ? "servers" : "server"} ${urls.map(name).join(", ")} unavailable; guest network offline`);
+				if (!warned) log(`[net] wisp ${urls.length > 1 ? "servers" : "server"} ${urls.join(", ")} unavailable; guest network offline`);
 				warned = true;
 				reject(/* @__PURE__ */ new Error("wisp server unavailable"));
 			};
@@ -19335,7 +25930,7 @@ function wispBackend(url, opts = {}) {
 					ws = s;
 					warned = false;
 					for (const o of sockets) if (o !== s) o.close();
-					log(`[net] wisp connected: ${name(u)} (handshake ${Math.round(performance.now() - t0)} ms, buffer ${initialCredit} packets)`);
+					log(`[net] wisp connected: ${u} (handshake ${Math.round(performance.now() - t0)} ms, buffer ${initialCredit} packets)`);
 					resolve(s);
 				};
 			}
@@ -19360,68 +25955,99 @@ function wispBackend(url, opts = {}) {
 				break;
 			case 4: {
 				const r = m.length > 5 ? m[5] : 1;
-				st.closed(r === 2 ? null : /* @__PURE__ */ new Error(`wisp: ${CLOSE_REASONS[r] ?? `close reason 0x${r.toString(16)}`}`));
+				if (r === 2) {
+					st.closed(null);
+					break;
+				}
+				const err = /* @__PURE__ */ new Error(`wisp: ${CLOSE_REASONS[r] ?? `close reason 0x${r.toString(16)}`}`);
+				if (r === 68) err.code = "ECONNREFUSED";
+				if (st.udp && (r === 65 || r === 72) && !udpWarned) {
+					udpWarned = true;
+					log("[net] the wisp server refused a UDP stream; it may not carry UDP");
+				}
+				st.closed(err);
 				break;
 			}
 		}
 	}
+	function open(type, host, port, ev) {
+		const id = nextId++;
+		const udp = type === TYPE_UDP;
+		const name = isIPv4(host) ? ipToName.get(ip4(host)) ?? host : host;
+		if (name !== host) touch(name, ip4(host));
+		const st = {
+			ev,
+			udp,
+			credit: 0,
+			out: [],
+			outBytes: 0,
+			done: false,
+			scheduled: false,
+			open: false,
+			closed(err) {
+				if (st.done) return;
+				st.done = true;
+				streams.delete(id);
+				ev.onClose(err);
+			},
+			pump() {
+				st.scheduled = false;
+				if (!st.open || st.done || !ws) return;
+				if (udp) {
+					for (const d of st.out.splice(0)) ws.send(packet(2, id, d));
+					return;
+				}
+				const before = st.outBytes;
+				while (st.out.length && st.credit > 0) {
+					let n = 0, k = 0;
+					while (k < st.out.length && n + st.out[k].length <= MAX_PACKET) n += st.out[k++].length;
+					if (k === 0) {
+						n = st.out[0].length;
+						k = 1;
+					}
+					const p = new Uint8Array(5 + n);
+					p[0] = 2;
+					new DataView(p.buffer).setUint32(1, id, true);
+					let o = 5;
+					for (const c of st.out.splice(0, k)) {
+						p.set(c, o);
+						o += c.length;
+					}
+					ws.send(p);
+					st.credit--;
+					st.outBytes -= n;
+				}
+				if (st.outBytes < before) ev.onDrain();
+			}
+		};
+		streams.set(id, st);
+		connectWs().then((s) => {
+			if (st.done) return;
+			const host = enc$1.encode(name);
+			const req = new Uint8Array(3 + host.length);
+			req[0] = type;
+			new DataView(req.buffer).setUint16(1, port, true);
+			req.set(host, 3);
+			s.send(packet(1, id, req));
+			st.credit = initialCredit;
+			st.open = true;
+			ev.onConnect();
+			st.pump();
+		}, (e) => queueMicrotask(() => st.closed(e)));
+		return {
+			id,
+			st
+		};
+	}
+	function drop(id, st) {
+		if (st.done) return;
+		st.done = true;
+		streams.delete(id);
+		if (st.open) ws?.send(packet(4, id, Uint8Array.of(2)));
+	}
 	return {
 		connect({ host, port }, ev) {
-			const id = nextId++;
-			const name = isIPv4(host) ? ipToName.get(ip4(host)) ?? host : host;
-			const st = {
-				ev,
-				credit: 0,
-				out: [],
-				outBytes: 0,
-				done: false,
-				scheduled: false,
-				open: false,
-				closed(err) {
-					if (st.done) return;
-					st.done = true;
-					streams.delete(id);
-					ev.onClose(err);
-				},
-				pump() {
-					st.scheduled = false;
-					if (!st.open || st.done || !ws) return;
-					const before = st.outBytes;
-					while (st.out.length && st.credit > 0) {
-						let n = 0, k = 0;
-						while (k < st.out.length && n + st.out[k].length <= MAX_PACKET) n += st.out[k++].length;
-						if (k === 0) {
-							n = st.out[0].length;
-							k = 1;
-						}
-						const p = new Uint8Array(5 + n);
-						p[0] = 2;
-						new DataView(p.buffer).setUint32(1, id, true);
-						let o = 5;
-						for (const c of st.out.splice(0, k)) {
-							p.set(c, o);
-							o += c.length;
-						}
-						ws.send(p);
-						st.credit--;
-						st.outBytes -= n;
-					}
-					if (st.outBytes < before) ev.onDrain();
-				}
-			};
-			streams.set(id, st);
-			connectWs().then((s) => {
-				if (st.done) return;
-				const req = new Uint8Array(3 + enc$1.encode(name).length);
-				req[0] = 1;
-				new DataView(req.buffer).setUint16(1, port, true);
-				req.set(enc$1.encode(name), 3);
-				s.send(packet(1, id, req));
-				st.credit = initialCredit;
-				st.open = true;
-				ev.onConnect();
-				st.pump();
-			}, (e) => queueMicrotask(() => st.closed(e)));
+			const { id, st } = open(TYPE_TCP, host, port, ev);
 			return {
 				write(u8) {
 					if (st.done) return;
@@ -19434,10 +26060,7 @@ function wispBackend(url, opts = {}) {
 				},
 				end() {},
 				destroy() {
-					if (st.done) return;
-					st.done = true;
-					streams.delete(id);
-					if (st.open) ws?.send(packet(4, id, Uint8Array.of(2)));
+					drop(id, st);
 				},
 				pause() {},
 				resume() {},
@@ -19446,13 +26069,38 @@ function wispBackend(url, opts = {}) {
 				}
 			};
 		},
+		udp({ host, port }, ev) {
+			const { id, st } = open(TYPE_UDP, host, port, {
+				onConnect() {},
+				onEnd() {},
+				onDrain() {},
+				onData: (u8) => ev.onMessage(u8),
+				onClose: (err) => ev.onClose(err)
+			});
+			return {
+				send(data) {
+					if (st.done) return;
+					if (st.open && ws) {
+						if (ws.bufferedAmount < UDP_WS_HIGH) ws.send(packet(2, id, data));
+					} else if (st.out.length < 64) st.out.push(data);
+				},
+				close() {
+					drop(id, st);
+				}
+			};
+		},
 		lookup(name) {
 			if (isIPv4(name)) return Promise.resolve([name]);
+			if (opts.lookup) return opts.lookup(name);
 			let ip = nameToIp.get(name);
-			if (ip === void 0) {
-				ip = FAKE_BASE + nextFake++ % FAKE_SIZE >>> 0;
-				const old = ipToName.get(ip);
-				if (old !== void 0) nameToIp.delete(old);
+			if (ip !== void 0) touch(name, ip);
+			else {
+				if (nextFake < FAKE_SIZE) ip = FAKE_BASE + nextFake++ >>> 0;
+				else {
+					const [old, oldIp] = nameToIp.entries().next().value;
+					nameToIp.delete(old);
+					ip = oldIp;
+				}
 				nameToIp.set(name, ip);
 				ipToName.set(ip, name);
 			}
@@ -19537,11 +26185,12 @@ async function buildDisks(items, registry, ctx) {
 		skipped
 	};
 }
-function buildNet(spec, registry, ctx) {
+function buildNet(spec, registry, ctx, tunnel) {
 	checkVersion(spec, "net");
 	const make = registry?.backends[spec.backend.kind];
 	try {
 		if (!make) throw new BootError("support", `network backend "${spec.backend.kind}" is not available on this platform`);
+		if (spec.tailscale && !tunnel) throw new BootError("support", "net.tailscale: this platform cannot load the Tailscale client (Platform.tailscale)");
 		const inner = make(spec.backend, {
 			...ctx,
 			index: 0
@@ -19549,6 +26198,7 @@ function buildNet(spec, registry, ctx) {
 		const routes = spec.backend.kind === "wisp" ? spec.backend.routes : void 0;
 		return new NetStack({
 			backend: routes && Object.keys(routes).length ? fetchRoutes(inner, routes, { log: ctx.log }) : inner,
+			tunnel,
 			hostLoopback: spec.hostLoopback,
 			mtu: spec.mtu,
 			mac: spec.mac,
@@ -19560,11 +26210,24 @@ function buildNet(spec, registry, ctx) {
 		return;
 	}
 }
+async function startTailscale(load, spec, onEvent, log) {
+	if (!load) throw new BootError("support", "net.tailscale: this platform cannot load the Tailscale client");
+	let mod;
+	try {
+		mod = await load();
+	} catch (e) {
+		throw new BootError("download", `net.tailscale: loading the Tailscale client: ${e?.message ?? e}`, { cause: e });
+	}
+	return mod.tailscaleFromSpec(spec, {
+		onEvent,
+		log
+	});
+}
 const SB = 1024;
 const HEAD = 65536;
 const EROFS_MAGIC = 3774210530;
 const EXT4_MAGIC = 61267;
-const hex$1 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const hex$2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const label = (b) => new TextDecoder().decode(b.subarray(0, b.indexOf(0) < 0 ? b.length : b.indexOf(0)));
 function hash53(b) {
 	let h1 = 3735928559, h2 = 1103547991;
@@ -19582,12 +26245,12 @@ function probeDistro(head) {
 	const dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
 	if (dv.getUint32(SB, true) === EROFS_MAGIC) return {
 		fs: "erofs",
-		uuid: hex$1(head.subarray(1072, 1088)),
+		uuid: hex$2(head.subarray(1072, 1088)),
 		label: label(head.subarray(1088, 1104))
 	};
 	if (dv.getUint16(1080, true) === EXT4_MAGIC) return {
 		fs: "ext4",
-		uuid: hex$1(head.subarray(1128, 1144)),
+		uuid: hex$2(head.subarray(1128, 1144)),
 		label: label(head.subarray(1144, 1160))
 	};
 	return null;
@@ -19906,6 +26569,8 @@ const EVDEV_OP = {
 const MOTION_BATCH_MS = 8;
 const FRAME_CREDITS = 2;
 const SOUND_REPORT_MS = 15;
+const CAPTURE_PULL_MS = 10;
+const CAPTURE_LEAD_S = .1;
 const sharedNow = () => performance.timeOrigin + performance.now();
 var RemoteEvdev = class {
 	mask = 0;
@@ -20254,6 +26919,241 @@ var SoundBridge = class {
 			frames: Math.max(0, Math.round(queued || 0)),
 			at: now
 		});
+	}
+};
+var SoundInBridge = class {
+	state = {
+		open: false,
+		playing: false,
+		format: null
+	};
+	#source;
+	#post;
+	#log;
+	#ring;
+	#writer;
+	#ringDelivered = false;
+	#timer;
+	#t0 = 0;
+	#sent = 0;
+	#scratch = /* @__PURE__ */ new Float32Array(4096);
+	constructor(source, post, log, ring) {
+		this.#source = source;
+		this.#post = post;
+		this.#log = log;
+		this.#ring = ring;
+		if (ring && !source.onRing && source.read) this.#writer = new SoundInRingWriter(ring);
+	}
+	startRing() {
+		if (!this.#ring || this.#ringDelivered || !this.#source.onRing) return;
+		this.#ringDelivered = true;
+		try {
+			this.#source.onRing(this.#ring);
+		} catch (e) {
+			this.#log(`[sound] capture onRing failed: ${e}`);
+		}
+	}
+	onState(state, event) {
+		this.startRing();
+		this.state = state;
+		try {
+			this.#source.onState?.(state, event);
+		} catch (e) {
+			this.#log(`[sound] capture onState failed: ${e}`);
+		}
+		const pulls = this.#source.read && !(this.#ring && this.#source.onRing);
+		if (event === "start" && state.format && pulls) {
+			this.#t0 = sharedNow();
+			this.#sent = 0;
+			this.#pull();
+			this.#timer ??= setInterval(() => this.#pull(), CAPTURE_PULL_MS);
+		} else if (event !== "start") this.#stopPulling();
+	}
+	#pull() {
+		const f = this.state.format;
+		if (!f || !this.state.playing) return;
+		const rate = f.rate, lead = Math.ceil(CAPTURE_LEAD_S * rate);
+		const want = this.#writer ? lead - this.#writer.level() : Math.floor((sharedNow() - this.#t0) * rate / 1e3) + lead - this.#sent;
+		if (want <= 0) return;
+		const out = this.#writer ? (this.#scratch.length >= want ? this.#scratch : this.#scratch = new Float32Array(want)).subarray(0, want) : new Float32Array(want);
+		let n = 0;
+		try {
+			n = Math.max(0, Math.min(want, Math.floor(Number(this.#source.read(out, rate)) || 0)));
+		} catch (e) {
+			this.#log(`[sound] capture read failed: ${e}`);
+		}
+		if (this.#writer) {
+			if (n) this.#writer.write(out, n);
+			return;
+		}
+		this.#sent += want;
+		if (n) {
+			const data = n === want ? out : out.slice(0, n);
+			this.#post({
+				t: "sound-in-pcm",
+				data,
+				rate
+			}, [data.buffer]);
+		}
+	}
+	#stopPulling() {
+		if (this.#timer !== void 0) clearInterval(this.#timer);
+		this.#timer = void 0;
+	}
+	close() {
+		this.#stopPulling();
+		if (!this.state.open) return;
+		this.state = {
+			open: false,
+			playing: false,
+			format: null
+		};
+		try {
+			this.#source.onState?.(this.state, "close");
+		} catch (e) {
+			this.#log(`[sound] capture onState failed: ${e}`);
+		}
+	}
+};
+var CameraBridge = class {
+	format = null;
+	#source;
+	#post;
+	#log;
+	#writer;
+	#gen = 0;
+	#timer;
+	#warned = false;
+	#store;
+	#chunks;
+	constructor(source, post, log, frames, store, chunks) {
+		this.#source = source;
+		this.#post = post;
+		this.#log = log;
+		this.#store = store;
+		if (frames) this.#writer = new CameraFramesWriter(frames);
+		if (chunks) this.#chunks = new ChunkRingWriter(chunks);
+	}
+	#sink(format, gen) {
+		const wantKey = () => {
+			try {
+				this.#source.keyFrame?.();
+			} catch (e) {
+				this.#log(`[camera] keyFrame failed: ${e}`);
+			}
+		};
+		const ring = this.#chunks;
+		if (ring) {
+			ring.start(gen, format.bytes, wantKey);
+			return { push: (data, key, at) => this.#gen === gen && this.format !== null && data instanceof Uint8Array && ring.push(data, !!key, chunkAt(at)) };
+		}
+		return { push: (data, key, at) => {
+			if (this.#gen !== gen || !this.format || !(data instanceof Uint8Array)) return false;
+			if (data.length > format.bytes || !data.length) {
+				wantKey();
+				return false;
+			}
+			const copy = data.slice();
+			this.#post({
+				t: "camera-chunk",
+				gen,
+				data: copy,
+				key: !!key,
+				at: chunkAt(at) ?? CHUNK_CLOCK()
+			}, [copy.buffer]);
+			return true;
+		} };
+	}
+	onKey(gen) {
+		if (gen !== this.#gen || !this.format) return;
+		try {
+			this.#source.keyFrame?.();
+		} catch (e) {
+			this.#log(`[camera] keyFrame failed: ${e}`);
+		}
+	}
+	onControls(format, gen) {
+		if (gen !== this.#gen || !this.format) return;
+		this.format = { ...format };
+		try {
+			this.#source.onControls?.({ ...format });
+		} catch (e) {
+			this.#log(`[camera] onControls failed: ${e}`);
+		}
+	}
+	#id(data, f) {
+		if (!this.#store) return null;
+		try {
+			const src = this.#source;
+			return this.#store.add(data, f, src.lastFrame ? () => src.lastFrame() : void 0);
+		} catch (e) {
+			this.#log(`[camera] frame id: ${e}`);
+			return null;
+		}
+	}
+	onState(format, gen) {
+		this.#stop();
+		this.#store?.stop();
+		this.#chunks?.stop();
+		this.format = format;
+		this.#gen = gen;
+		const compressed = !!format && cameraCompressed(format.pixelFormat);
+		const sink = compressed ? this.#sink(format, gen) : void 0;
+		try {
+			this.#source.onStream?.(format && { ...format }, sink);
+		} catch (e) {
+			this.#log(`[camera] onStream failed: ${e}`);
+		}
+		if (format && !compressed && this.#source.read) {
+			this.#pull();
+			this.#timer = setInterval(() => this.#pull(), 1e3 / format.fps);
+		}
+	}
+	#pull() {
+		const f = this.format;
+		if (!f) return;
+		let ok = false;
+		try {
+			if (this.#writer) {
+				if (f.bytes > this.#writer.max) {
+					if (!this.#warned) this.#log(`[camera] a ${f.bytes}-byte frame does not fit the frame mailbox`);
+					this.#warned = true;
+					return;
+				}
+				const slot = this.#writer.slot(f.bytes);
+				ok = !!this.#source.read(slot, f);
+				if (ok) this.#writer.publish(this.#gen, f.bytes, this.#id(slot, f));
+				return;
+			}
+			const data = new Uint8Array(f.bytes);
+			ok = !!this.#source.read(data, f);
+			const id = ok ? this.#id(data, f) : null;
+			if (ok) this.#post({
+				t: "camera-frame",
+				gen: this.#gen,
+				data,
+				...id ? { id } : {}
+			}, [data.buffer]);
+		} catch (e) {
+			this.#log(`[camera] read failed: ${e}`);
+		}
+	}
+	#stop() {
+		if (this.#timer !== void 0) clearInterval(this.#timer);
+		this.#timer = void 0;
+	}
+	close() {
+		this.#stop();
+		this.#store?.stop();
+		this.#chunks?.stop();
+		if (this.format) {
+			this.format = null;
+			try {
+				this.#source.onStream?.(null);
+			} catch (e) {
+				this.#log(`[camera] onStream failed: ${e}`);
+			}
+		}
 	}
 };
 const BELL = 0;
@@ -20627,18 +27527,29 @@ var WorkerKernel = class {
 	#frames;
 	#sound;
 	#soundState;
+	#soundIn;
+	#soundInState;
+	#camera;
+	#cameraFormat;
 	#shared;
 	#console;
 	#encoder;
 	#vsock;
 	#vsockOut = [];
+	#vsockSent = 0;
+	#mountsLeft;
 	#mounts;
 	#commands;
 	#gl;
 	#vk;
 	#va;
+	#tailscale;
+	#tunnelOut = [];
 	#gpu;
 	#shm;
+	#serial;
+	#bluetooth;
+	#usb;
 	#shmCalls = /* @__PURE__ */ new Map();
 	#nextShm = 1;
 	#shmWrites = 0;
@@ -20679,6 +27590,18 @@ var WorkerKernel = class {
 			};
 			if (typeof sound === "object") this.#sound = new SoundBridge(sound, post, opts.log, opts.soundRing);
 		}
+		if (opts.soundIn) {
+			this.#soundInState = {
+				open: false,
+				playing: false,
+				format: null
+			};
+			if (typeof opts.soundIn === "object") this.#soundIn = new SoundInBridge(opts.soundIn, post, opts.log, opts.soundInRing);
+		}
+		if (opts.camera) {
+			this.#cameraFormat = null;
+			if (typeof opts.camera === "object") this.#camera = new CameraBridge(opts.camera, post, opts.log, opts.cameraFrames, opts.cameraStore, opts.cameraChunks);
+		}
 		if (opts.vsock) {
 			const flush = () => {
 				const packets = this.#vsockOut;
@@ -20692,6 +27615,7 @@ var WorkerKernel = class {
 			};
 			this.#vsock = new VsockHost({
 				send: (pkt) => {
+					this.#vsockSent++;
 					if (this.#vsockOut.push(pkt) === 1) queueMicrotask(flush);
 				},
 				bufferSize: typeof opts.vsock === "object" ? opts.vsock.bufferSize : void 0,
@@ -20746,6 +27670,27 @@ var WorkerKernel = class {
 				}
 			});
 		}
+		const nSerial = serialPorts(opts.serial);
+		if (nSerial) this.#serial = new SerialHost({
+			ports: nSerial,
+			log: opts.log,
+			send: (ops) => post({
+				t: "serial",
+				ops
+			})
+		});
+		if (opts.bluetooth) this.#bluetooth = new BluetoothHost({
+			log: opts.log,
+			send: (ops) => post({
+				t: "bt",
+				ops
+			})
+		});
+		const nUsb = usbPorts(opts.usb);
+		if (nUsb) this.#usb = new UsbRemote(nUsb, (m, transfer) => post({
+			t: "usb",
+			m
+		}, transfer ?? usbTransfer(m)), opts.log);
 		this.exited = new Promise((r) => this.#resolveExit = r);
 		this.started = new Promise((resolve, reject) => {
 			this.#resolveStarted = resolve;
@@ -20797,6 +27742,7 @@ var WorkerKernel = class {
 				this.#skipped = m.skipped;
 				this.#isStarted = true;
 				this.#sound?.startRing();
+				this.#soundIn?.startRing();
 				this.#resolveStarted();
 				break;
 			case "boot-error":
@@ -20863,11 +27809,41 @@ var WorkerKernel = class {
 			case "sound-wake":
 				this.#sound?.onWake();
 				break;
+			case "sound-in-state":
+				this.#soundInState = m.state;
+				this.#soundIn?.onState(m.state, m.event);
+				break;
+			case "camera-state":
+				this.#cameraFormat = m.format;
+				this.#camera?.onState(m.format, m.gen);
+				break;
+			case "camera-key":
+				this.#camera?.onKey(m.gen);
+				break;
+			case "camera-controls":
+				this.#cameraFormat = m.format;
+				this.#camera?.onControls(m.format, m.gen);
+				break;
 			case "vsock":
 				if (this.#vsock) for (const p of m.packets) this.#vsock.receive(p);
 				break;
 			case "vsock-ready":
 				this.#vsock?.deviceReady(m.guestCid, m.rxMax);
+				break;
+			case "tunnel":
+				if (this.#tailscale) for (const p of m.packets) this.#tailscale.sendPacket(p);
+				break;
+			case "tunnel-reset":
+				this.#tailscale?.guestReset();
+				break;
+			case "serial":
+				if (this.#serial) for (const op of m.ops) this.#serial.receive(op);
+				break;
+			case "bt":
+				if (this.#bluetooth) for (const op of m.ops) this.#bluetooth.receive(op);
+				break;
+			case "usb":
+				this.#usb?.receive(m.m);
 				break;
 			case "gpu": {
 				const gpu = this.#gpu;
@@ -20923,7 +27899,7 @@ var WorkerKernel = class {
 				this.#shm?.detached(m.id);
 				break;
 			case "snapshot-held":
-				this.#commitHeld(m.id, this.#withTtys(m.snapshot));
+				this.#commitHeld(m.id, this.#withTtys(m.snapshot), m.vsockIn);
 				break;
 			case "snapshot-result": {
 				const w = this.#snapshots.get(m.id);
@@ -20950,6 +27926,47 @@ var WorkerKernel = class {
 				this.#profile = m.profile;
 				this.#finish(m.result);
 		}
+	}
+	attachTailscale(ts, guest) {
+		this.#tailscale = ts;
+		if (this.#result) {
+			ts.close();
+			return;
+		}
+		if (guest && this.#vsock) ts.attachGuest((script, signal) => this.exec("sh", ["-c", script], {
+			signal,
+			user: "root"
+		}));
+		const post = (m, transfer) => {
+			if (!this.#result) this.#endpoint.post(m, transfer);
+		};
+		const flush = () => {
+			const packets = this.#tunnelOut;
+			this.#tunnelOut = [];
+			if (packets.length) post({
+				t: "tunnel",
+				packets
+			}, packets.map((p) => p.buffer));
+		};
+		ts.onPacket = (ip) => {
+			if (this.#tunnelOut.push(ip.slice()) === 1) queueMicrotask(flush);
+		};
+		let last = "";
+		const config = () => {
+			const c = ts.tunnelConfig();
+			const json = JSON.stringify(c);
+			if (json === last) return;
+			last = json;
+			post({
+				t: "tunnel-config",
+				config: c
+			});
+		};
+		ts.on("status", config);
+		config();
+	}
+	get tailscale() {
+		return this.#tailscale;
 	}
 	abandon(reason) {
 		this.started.catch(() => {});
@@ -20979,12 +27996,15 @@ var WorkerKernel = class {
 		clearTimeout(this.#stopTimer);
 		this.#evdev?.close();
 		this.#frames?.close();
+		this.#soundIn?.close();
+		this.#camera?.close();
 		this.#shared?.close(() => new ShmError("ECONNABORTED", "read: the kernel exited"));
 		this.#shmInPlace?.close();
 		this.#shmLocal = void 0;
 		this.#gl?.shutdown();
 		this.#vk?.shutdown();
 		this.#va?.shutdown();
+		this.#tailscale?.close();
 		this.#commands.shutdown();
 		this.#mounts.shutdown();
 		this.#vsock?.shutdown();
@@ -20993,6 +28013,9 @@ var WorkerKernel = class {
 		for (const c of this.#shmCalls.values()) c.reject(new ShmError("ECONNABORTED", "the kernel exited"));
 		this.#shmCalls.clear();
 		this.#shm?.shutdown();
+		this.#serial?.shutdown();
+		this.#bluetooth?.shutdown();
+		this.#usb?.shutdown();
 		if (!this.#isStarted) this.#rejectStarted(new BootError("boot", res.reason, { cause: res.error }));
 		this.#out.close();
 		const persistent = this.#disks.some((d) => d.persistent);
@@ -21123,7 +28146,12 @@ var WorkerKernel = class {
 		return this.#mounts.mounts;
 	}
 	startMounts(list) {
-		this.#mounts.mountAll(list);
+		this.#mounts.mountAll(this.#mountsLeft ?? list);
+	}
+	async restoreMounts(snap, list) {
+		const { keep, rest } = await this.#mounts.restore(snap.devices?.vsock?.mounts, list);
+		this.#mountsLeft = rest;
+		return [...keep];
 	}
 	addCommand(name, handler, opts) {
 		return this.#commands.add(name, handler, opts);
@@ -21161,12 +28189,31 @@ var WorkerKernel = class {
 	get shm() {
 		return this.#shm;
 	}
+	get serial() {
+		return this.#serial;
+	}
+	get bluetooth() {
+		return this.#bluetooth;
+	}
+	get usb() {
+		return this.#usb;
+	}
 	get sound() {
 		const s = this.#soundState;
 		return s ? {
 			state: s,
 			playing: s.playing
 		} : void 0;
+	}
+	get soundIn() {
+		const s = this.#soundInState;
+		return s ? {
+			state: s,
+			capturing: s.playing
+		} : void 0;
+	}
+	get camera() {
+		return this.#cameraFormat === void 0 ? void 0 : { format: this.#cameraFormat };
 	}
 	sync(opts = {}) {
 		if (this.#result) return Promise.resolve(true);
@@ -21182,9 +28229,9 @@ var WorkerKernel = class {
 	}
 	snapshot(opts = {}) {
 		if (this.#result) return Promise.reject(/* @__PURE__ */ new Error(`snapshot: the kernel has exited (${this.#result.reason})`));
-		const why = this.#mounts.snapshotBlocker();
-		if (why) return Promise.reject(/* @__PURE__ */ new Error(`snapshot: ${why}`));
 		const { commit, hold } = opts;
+		const why = this.#mounts.snapshotBlocker(!!commit);
+		if (why) return Promise.reject(/* @__PURE__ */ new Error(`snapshot: ${why}`));
 		if (commit !== void 0 && typeof commit !== "function") return Promise.reject(/* @__PURE__ */ new TypeError("snapshot: commit must be a function"));
 		if (hold !== void 0 && (typeof hold !== "function" || !commit)) return Promise.reject(/* @__PURE__ */ new TypeError("snapshot: hold must be a function, and needs commit"));
 		const id = this.#nextSync++;
@@ -21211,9 +28258,26 @@ var WorkerKernel = class {
 			});
 		});
 	}
-	#commitHeld(id, snap) {
+	#commitHeld(id, snap, vsockIn) {
 		const w = this.#snapshots.get(id);
 		if (!w?.commit) return;
+		if (this.#mounts.mounts.size) {
+			const busy = vsockIn !== this.#vsockSent ? `${this.#vsockSent - vsockIn} vsock packets are on the way to the guest` : this.#mounts.snapshotBusy();
+			if (busy) {
+				if (!this.#result) this.#endpoint.post({
+					t: "snapshot-commit",
+					id,
+					ok: false,
+					error: `host file systems: ${busy}`
+				});
+				return;
+			}
+			const mounts = this.#mounts.save();
+			if (mounts && snap.devices.vsock) snap.devices.vsock = {
+				...snap.devices.vsock,
+				mounts
+			};
+		}
 		w.held = snap;
 		const abort = w.abort = new AbortController();
 		Promise.resolve().then(() => w.commit(snap, abort.signal)).then(() => {
@@ -21307,11 +28371,14 @@ var WorkerKernel = class {
 			...s,
 			vsock,
 			shm: this.#shm?.stats,
+			serial: this.#serial?.stats,
+			bluetooth: this.#bluetooth?.stats,
+			usb: this.#usb?.stats,
 			uptimeMs: this.#result || !s.uptimeMs ? s.uptimeMs : s.uptimeMs + performance.now() - this.#statsAt
 		};
 	}
 };
-async function createKernelInWorker(platform, opts, progress, gpu) {
+async function createKernelInWorker(platform, opts, progress, gpu, mounts = [], cameraStore) {
 	const { signal } = opts;
 	const src = opts.kernel ?? platform.defaultKernel();
 	const compileHere = !opts.compileInWorker && !(src instanceof WebAssembly.Module);
@@ -21323,6 +28390,12 @@ async function createKernelInWorker(platform, opts, progress, gpu) {
 	const soundObj = typeof opts.sound === "object" ? opts.sound : void 0;
 	const soundRing = shared && soundObj && (soundObj.onChunk || soundObj.onRing) ? createSoundRing() : void 0;
 	if (soundObj?.onRing && !soundObj.onChunk && !soundRing) log("[sound] onRing needs shared memory, and the sink has no onChunk: no PCM is delivered");
+	const soundInObj = typeof opts.soundIn === "object" ? opts.soundIn : void 0;
+	const soundInRing = shared && soundInObj && (soundInObj.read || soundInObj.onRing) ? createSoundInRing() : void 0;
+	if (soundInObj?.onRing && !soundInObj.read && !soundInRing) log("[sound] the capture source has only onRing, which needs shared memory: the guest records silence");
+	const cameraFrames = shared && typeof opts.camera === "object" && opts.camera.read ? createCameraFrames() : void 0;
+	const cameraCodecs = typeof opts.camera === "object" ? cameraSourceCodecs(opts.camera) : [];
+	const cameraChunks = shared && cameraCodecs.length ? createChunkRing() : void 0;
 	const endpoint = platform.spawnWorker();
 	const vm = new WorkerKernel(endpoint, {
 		onOutput: opts.onOutput,
@@ -21334,13 +28407,30 @@ async function createKernelInWorker(platform, opts, progress, gpu) {
 		onInput: opts.onInput,
 		sound: opts.sound,
 		soundRing,
+		soundIn: opts.soundIn,
+		soundInRing,
+		camera: opts.camera,
+		cameraFrames,
+		cameraStore,
+		cameraChunks,
 		vsock: opts.vsock ?? true,
 		shm: opts.shm,
+		serial: opts.serial,
+		bluetooth: opts.bluetooth,
+		usb: opts.usb,
 		shared,
 		console: consoleRing,
 		gpu
 	});
+	let vsockKeep;
+	if (opts.restore?.devices?.vsock?.mounts?.mounts.length) try {
+		vsockKeep = await vm.restoreMounts(opts.restore, mounts);
+	} catch (e) {
+		vm.abandon(e?.message ?? String(e));
+		throw new BootError("boot", `snapshot: host file systems: ${e?.message ?? e}`, { cause: e });
+	}
 	let spec, transfer;
+	let tailscale;
 	try {
 		let kernel, kernelTransfer = [], compileMs;
 		if (compileHere) {
@@ -21366,12 +28456,19 @@ async function createKernelInWorker(platform, opts, progress, gpu) {
 		const [disks, diskTransfer] = toWorkerDisks(opts.disks ?? [], platform);
 		const distro = opts.distro === void 0 ? void 0 : toWorkerDisks([typeof opts.distro === "string" || opts.distro instanceof URL ? distroSpecOf(opts.distro, platform.distroSpec) : readOnlySpec(opts.distro)], platform)[0][0];
 		const [restore, restoreTransfer] = toWorkerRestore(opts.restore, !!opts.transferRestore);
+		let net = opts.net;
+		if (net?.tailscale) {
+			tailscale = await startTailscale(platform.tailscale, net.tailscale, opts.onTailscale, log);
+			net = { ...net };
+			delete net.tailscale;
+		}
 		spec = {
 			kernel,
 			initrd,
 			disks,
 			distro,
-			net: opts.net,
+			net,
+			netTunnel: tailscale?.tunnelConfig(),
 			cmdline: opts.cmdline,
 			memoryMiB: opts.memoryMiB ?? platform.defaultMemoryMiB?.() ?? 2048,
 			memoryFallbackMiB: opts.memoryFallbackMiB ?? platform.defaultMemoryFallbackMiB,
@@ -21387,12 +28484,22 @@ async function createKernelInWorker(platform, opts, progress, gpu) {
 				chunks: Boolean(soundObj?.onChunk && !(soundRing && soundObj?.onRing)),
 				...soundRing && { ring: soundRing }
 			} : false,
+			soundIn: opts.soundIn ? { ...soundInRing && { ring: soundInRing } } : false,
+			camera: opts.camera ? {
+				...cameraFrames && { frames: cameraFrames },
+				...cameraCodecs.length && { compressed: cameraCodecs },
+				...cameraChunks && { chunks: cameraChunks }
+			} : false,
 			vsock: !!(opts.vsock ?? true),
 			shm: !!opts.shm,
+			serial: serialPorts(opts.serial) || void 0,
+			bluetooth: !!opts.bluetooth || void 0,
+			usb: usbPorts(opts.usb) || void 0,
 			gpu: gpu ? "virgl" : !!opts.gpu,
 			shared,
 			console: consoleRing,
 			restore,
+			vsockKeep,
 			profile: opts.profile === true ? {} : opts.profile || void 0
 		};
 		transfer = [
@@ -21402,6 +28509,7 @@ async function createKernelInWorker(platform, opts, progress, gpu) {
 			...restoreTransfer
 		];
 	} catch (e) {
+		tailscale?.close();
 		vm.abandon(e?.message ?? String(e));
 		throw e;
 	}
@@ -21417,6 +28525,7 @@ async function createKernelInWorker(platform, opts, progress, gpu) {
 		}, transfer);
 	} catch (e) {
 		if (!(compileHere && (typeof src === "string" || src instanceof URL || src instanceof ArrayBuffer || ArrayBuffer.isView(src)))) {
+			tailscale?.close();
 			vm.abandon(e?.message ?? String(e));
 			throw new BootError("support", `cannot send the kernel to the worker: ${e?.message ?? e}`, { cause: e });
 		}
@@ -21432,12 +28541,27 @@ async function createKernelInWorker(platform, opts, progress, gpu) {
 				}
 			}, [...transfer, ...kernelTransfer]);
 		} catch (e2) {
+			tailscale?.close();
 			vm.abandon(e2?.message ?? String(e2));
 			throw e2;
 		}
 	}
+	if (tailscale) vm.attachTailscale(tailscale, opts.net.tailscale?.guestAddress !== false);
 	await vm.started;
 	return vm;
+}
+function attachSerialBackends(host, list, log) {
+	(list ?? []).forEach((b, i) => {
+		if (!b) return;
+		try {
+			host.attach(b, i);
+		} catch (e) {
+			log(`[serial] ${e.message}`);
+		}
+	});
+}
+function attachBluetoothController(host, controller, log) {
+	host.attach(controller).catch((e) => log(`[bluetooth] ${e?.message ?? e}`));
 }
 function isBackend(n) {
 	return typeof n.connect === "function" && typeof n.send !== "function";
@@ -21456,11 +28580,16 @@ var KernelInstance = class {
 	#compileMs;
 	#vsock;
 	#shm;
+	#serial;
+	#bluetooth;
+	#usb;
+	usbWorker;
 	#mounts = new MountTable(void 0, () => {});
 	#commands = new CommandTable(void 0, () => {});
 	#gl;
 	#vk;
 	#va;
+	#tailscale;
 	constructor(kernel, module, cmdline, net, compileMs) {
 		this.kernel = kernel;
 		this.module = module;
@@ -21477,7 +28606,12 @@ var KernelInstance = class {
 			this.#mounts.shutdown();
 			this.#vsock?.shutdown();
 			this.#shm?.shutdown();
+			this.#serial?.shutdown();
+			this.#bluetooth?.shutdown();
+			if (this.usbWorker) this.usbWorker.shutdown();
+			else this.#usb?.shutdown();
 			this.#closeNet();
+			this.#tailscale?.close();
 			this.#out.close();
 			this.#closeDisks();
 			return res;
@@ -21511,6 +28645,13 @@ var KernelInstance = class {
 	}
 	get gl() {
 		return this.#gl;
+	}
+	attachTailscale(ts) {
+		this.#tailscale = ts;
+		if (ts && this.kernel.result) ts.close();
+	}
+	get tailscale() {
+		return this.#tailscale;
 	}
 	attachVk(vk) {
 		this.#vk = vk;
@@ -21564,6 +28705,24 @@ var KernelInstance = class {
 	}
 	get shm() {
 		return this.#shm;
+	}
+	attachSerial(host) {
+		this.#serial = host;
+	}
+	attachUsb(host) {
+		this.#usb = host;
+	}
+	get usb() {
+		return this.#usb;
+	}
+	get serial() {
+		return this.#serial;
+	}
+	attachBluetooth(host) {
+		this.#bluetooth = host;
+	}
+	get bluetooth() {
+		return this.#bluetooth;
 	}
 	own(disks) {
 		this.#owned.push(...disks);
@@ -21621,12 +28780,20 @@ var KernelInstance = class {
 			jitCpus: k.cpus > 1 ? k.jitStatsPerCpu() : void 0,
 			kwemu: k.jit.kwemuStats(),
 			kwemuCpus: k.cpus > 1 ? k.kwemuStatsPerCpu() : void 0,
-			net: this.net instanceof NetStack ? { ...this.net.stats } : void 0,
+			net: this.net instanceof NetStack ? {
+				...this.net.stats,
+				...this.net.stats.tunnel && { tunnel: { ...this.net.stats.tunnel } }
+			} : void 0,
 			display: k.display.enabled ? { ...k.display.stats } : void 0,
 			evdev: k.evdev.enabled ? { ...k.evdev.stats } : void 0,
 			sound: k.sound.enabled ? { ...k.sound.stats } : void 0,
+			soundIn: k.sound.captureEnabled ? { ...k.sound.captureStats } : void 0,
+			camera: k.camera.enabled ? k.camera.statsNow() : void 0,
 			vsock: this.#vsock ? { ...this.#vsock.stats } : void 0,
 			shm: this.#shm?.stats,
+			serial: this.#serial?.stats,
+			bluetooth: this.#bluetooth?.stats,
+			usb: this.#usb?.stats,
 			gpu: k.gpu ? { ...k.gpu.stats } : void 0
 		};
 	}
@@ -21638,6 +28805,23 @@ var KernelInstance = class {
 	}
 	get sound() {
 		return this.kernel.sound.enabled ? this.kernel.sound : void 0;
+	}
+	get soundIn() {
+		const h = this.kernel.sound;
+		return h.captureEnabled ? {
+			get state() {
+				return h.captureState;
+			},
+			get capturing() {
+				return h.capturing;
+			}
+		} : void 0;
+	}
+	get camera() {
+		const c = this.kernel.camera;
+		return c.enabled ? { get format() {
+			return c.format;
+		} } : void 0;
 	}
 	get memoryMiB() {
 		return this.kernel.memory.buffer.byteLength / 1048576;
@@ -21698,20 +28882,25 @@ async function createKernelOn(platform, opts = {}) {
 	const mounts = parseMounts(opts.mounts, !!vopt && !raw);
 	const commands = parseCommands(opts.commands, !!vopt && !raw);
 	const savedMounts = opts.restore?.devices?.vsock?.mounts;
-	if (savedMounts?.mounts.length && (opts.worker || raw)) throw new BootError("boot", `snapshot: it has host file systems (${savedMounts.mounts.map((m) => m.path).join(", ")}), which resume inline only (not in worker mode or with vsock.raw)`);
-	const mountsWhy = opts.restore && snapshotMountMismatch(savedMounts, mounts);
+	if (savedMounts?.mounts.length && raw && !raw.keep) throw new BootError("boot", `snapshot: it has host file systems (${savedMounts.mounts.map((m) => m.path).join(", ")}), which do not resume with vsock.raw`);
+	const mountsWhy = opts.restore && !raw && snapshotMountMismatch(savedMounts, mounts);
 	if (mountsWhy) throw new BootError("boot", `snapshot: ${mountsWhy}`);
 	const glPrep = prepareGl(opts.gl, !!opts.gpu, !!vopt && !raw, platform.glModule?.(), opts.log ?? ((m) => console.error(m)), !!opts.restore);
 	const vkPrep = prepareVk(opts.vk, !!vopt && !raw, platform.vk?.(), opts.log ?? ((m) => console.error(m)));
 	const vaPrep = prepareVa(opts.va, !!vopt && !raw, opts.log ?? ((m) => console.error(m)));
+	await prepareCamera(opts.camera, opts.log ?? ((m) => console.error(m)));
+	const cameraStore = vaPrep && vaPrep.opts.camera !== false && typeof opts.camera === "object" && opts.camera.read ? new CameraFrameStore() : void 0;
 	if (opts.worker) {
 		checkWorkerOptions(platform, opts);
-		const vm = await createKernelInWorker(platform, opts, progress, glPrep?.gpu);
+		const vm = await createKernelInWorker(platform, opts, progress, glPrep?.gpu, mounts, cameraStore);
+		if (vm.serial) attachSerialBackends(vm.serial, typeof opts.serial === "object" ? opts.serial.attach : void 0, opts.log ?? ((m) => console.error(m)));
+		if (vm.bluetooth && typeof opts.bluetooth === "object" && opts.bluetooth.attach) attachBluetoothController(vm.bluetooth, opts.bluetooth.attach, opts.log ?? ((m) => console.error(m)));
+		if (vm.usb) attachUsbBackends(vm.usb, typeof opts.usb === "object" ? opts.usb.attach : void 0, opts.log ?? ((m) => console.error(m)));
 		vm.startMounts(mounts);
 		vm.startCommands(commands);
 		vm.attachGl(startGl(glPrep, vm.vsock, opts.log ?? ((m) => console.error(m))));
 		vm.attachVk(startVk(vkPrep, vm.vsock, opts.log ?? ((m) => console.error(m))));
-		vm.attachVa(startVa(vaPrep, vm.vsock, opts.log ?? ((m) => console.error(m)), glPrep?.gpu));
+		vm.attachVa(startVa(vaPrep, vm.vsock, opts.log ?? ((m) => console.error(m)), glPrep?.gpu, cameraStore));
 		return vm;
 	}
 	const loadOpts = {
@@ -21764,11 +28953,42 @@ async function createKernelOn(platform, opts = {}) {
 	if (distro?.owned) owned.push(distro.disk);
 	const disks = distro ? [distro.disk, ...built.disks] : built.disks;
 	const cmdline = opts.cmdline ?? (initrdBytes === void 0 && bundled.initrd && bundled.cmdline ? bundled.cmdline : disks.length && !initrd ? "console=hvc0 root=/dev/wda rw" : "console=hvc0 rdinit=/init");
-	const net = !opts.net ? void 0 : isNetSpec(opts.net) ? buildNet(opts.net, platform.devices, devCtx) : isBackend(opts.net) ? new NetStack({
-		backend: opts.net,
-		log: opts.log
-	}) : opts.net;
+	let tailscale;
+	let net;
+	try {
+		if (isNetSpec(opts.net) && opts.net.tailscale && !opts.netTunnel) tailscale = await startTailscale(platform.tailscale, opts.net.tailscale, opts.onTailscale, log);
+		net = !opts.net ? void 0 : isNetSpec(opts.net) ? buildNet(opts.net, platform.devices, devCtx, opts.netTunnel ?? tailscale) : isBackend(opts.net) ? new NetStack({
+			backend: opts.net,
+			log: opts.log
+		}) : opts.net;
+	} catch (e) {
+		tailscale?.close();
+		throw e;
+	}
 	let kernelRef;
+	const nSerial = serialPorts(opts.serial);
+	const serialOpt = typeof opts.serial === "object" ? opts.serial : void 0;
+	const serialHost = nSerial && !serialOpt?.raw ? new SerialHost({
+		ports: nSerial,
+		log,
+		send: (ops) => {
+			for (const m of ops) kernelRef?.serial.receive(m);
+		}
+	}) : void 0;
+	const btOpt = typeof opts.bluetooth === "object" ? opts.bluetooth : void 0;
+	const btHost = opts.bluetooth && !btOpt?.raw ? new BluetoothHost({
+		log,
+		send: (ops) => {
+			for (const m of ops) kernelRef?.bluetooth.receive(m);
+		}
+	}) : void 0;
+	const nUsb = usbPorts(opts.usb);
+	const usbOpt = typeof opts.usb === "object" ? opts.usb : void 0;
+	const usbHost = nUsb ? new UsbHost({
+		ports: nUsb,
+		log,
+		hiddenClasses: usbOpt?.hiddenClasses
+	}) : void 0;
 	const vsock = vopt && !raw ? new VsockHost({
 		send: (pkt) => kernelRef?.vsock.deliver(pkt),
 		bufferSize: typeof vopt === "object" ? vopt.bufferSize : void 0,
@@ -21777,61 +28997,87 @@ async function createKernelOn(platform, opts = {}) {
 	let instance;
 	let started;
 	const startedP = new Promise((r) => started = r);
-	const kernel = new Kernel({
-		module,
-		initrd,
-		cmdline,
-		disks,
-		net,
-		memoryMiB: opts.memoryMiB ?? platform.defaultMemoryMiB?.() ?? 2048,
-		memoryFallbackMiB: opts.memoryFallbackMiB ?? platform.defaultMemoryFallbackMiB,
-		memory64: opts.memory64,
-		jit: opts.jit,
-		cpus: opts.cpus,
-		spawnCpu: platform.spawnCpu,
-		whyNoCpus: platform.whyNoCpus,
-		consoleRing: opts.consoleRing,
-		flushOutput: opts.flushOutput,
-		profile: opts.profile === true ? {} : opts.profile || void 0,
-		spawnSampler: platform.spawnSampler,
-		restore: opts.restore,
-		display: opts.display ?? (opts.gpu ? true : void 0),
-		onDisplay: opts.onDisplay,
-		onInput: opts.onInput,
-		sound: opts.sound,
-		gpu: !!opts.gpu,
-		gpuBackend: opts.gpuBackend ?? (glPrep?.gpu && new VirglGpuBackend(inlineGpuLink(glPrep.gpu), log)),
-		vsock: !!vopt,
-		onVsockPacket: raw ? raw.onPacket : vsock && ((pkt) => vsock.receive(pkt)),
-		onVsockInit: raw ? raw.onInit : vsock && ((cid, rxMax) => vsock.deviceReady(cid, rxMax)),
-		shm: !!opts.shm,
-		log: opts.log,
-		write: (bytes) => {
-			opts.onOutput?.(bytes);
-			instance?.emit(bytes);
-		},
-		onStage: (stage, detail) => {
-			if (stage === "memory") progress({
-				stage,
-				...detail
-			});
-			else if (stage === "instantiate") progress({ stage });
-			else if (stage === "start") {
-				progress({
+	let kernel;
+	try {
+		kernel = new Kernel({
+			module,
+			initrd,
+			cmdline,
+			disks,
+			net,
+			memoryMiB: opts.memoryMiB ?? platform.defaultMemoryMiB?.() ?? 2048,
+			memoryFallbackMiB: opts.memoryFallbackMiB ?? platform.defaultMemoryFallbackMiB,
+			memory64: opts.memory64,
+			jit: opts.jit,
+			cpus: opts.cpus,
+			spawnCpu: platform.spawnCpu,
+			whyNoCpus: platform.whyNoCpus,
+			consoleRing: opts.consoleRing,
+			flushOutput: opts.flushOutput,
+			profile: opts.profile === true ? {} : opts.profile || void 0,
+			spawnSampler: platform.spawnSampler,
+			restore: opts.restore,
+			display: opts.display ?? (opts.gpu ? true : void 0),
+			onDisplay: opts.onDisplay,
+			onInput: opts.onInput,
+			sound: opts.sound,
+			soundIn: opts.soundIn,
+			camera: opts.camera,
+			cameraStore,
+			gpu: !!opts.gpu,
+			gpuBackend: opts.gpuBackend ?? (glPrep?.gpu && new VirglGpuBackend(inlineGpuLink(glPrep.gpu), log)),
+			vsock: !!vopt,
+			onVsockPacket: raw ? raw.onPacket : vsock && ((pkt) => vsock.receive(pkt)),
+			onVsockInit: raw ? raw.onInit : vsock && ((cid, rxMax) => vsock.deviceReady(cid, rxMax)),
+			shm: !!opts.shm,
+			serialPorts: nSerial,
+			onSerial: serialOpt?.raw ? serialOpt.raw.send : serialHost && ((m) => serialHost.receive(m)),
+			bluetooth: !!opts.bluetooth,
+			onBluetooth: btOpt?.raw ? btOpt.raw.send : btHost && ((m) => btHost.receive(m)),
+			usbPorts: nUsb,
+			log: opts.log,
+			write: (bytes) => {
+				opts.onOutput?.(bytes);
+				instance?.emit(bytes);
+			},
+			onStage: (stage, detail) => {
+				if (stage === "memory") progress({
 					stage,
-					cmdline
+					...detail
 				});
-				started();
+				else if (stage === "instantiate") progress({ stage });
+				else if (stage === "start") {
+					progress({
+						stage,
+						cmdline
+					});
+					started();
+				}
 			}
-		}
-	});
-	kernelRef = kernel;
-	instance = new KernelInstance(kernel, module, cmdline, net, compileMs);
+		});
+		kernelRef = kernel;
+		instance = new KernelInstance(kernel, module, cmdline, net, compileMs);
+	} catch (e) {
+		tailscale?.close();
+		throw e;
+	}
+	instance.attachTailscale(tailscale);
 	if (vsock) instance.attachVsock(vsock);
+	instance.attachSerial(serialHost);
+	if (serialHost) attachSerialBackends(serialHost, serialOpt?.attach, log);
+	instance.attachBluetooth(btHost);
+	if (btHost && btOpt?.attach) attachBluetoothController(btHost, btOpt.attach, log);
+	if (usbHost) {
+		usbHost.device = kernel.usb;
+		instance.attachUsb(usbHost);
+		if (usbOpt?.bridge) instance.usbWorker = new UsbWorkerSide(usbHost, usbOpt.bridge);
+		attachUsbBackends(usbHost, usbOpt?.attach, log);
+	}
 	instance.skippedDisks = skipped;
 	instance.distro = distro?.disk.info;
 	instance.own(owned);
 	if (opts.consoleSize) kernel.setConsoleSize(opts.consoleSize.cols, opts.consoleSize.rows);
+	if (raw?.keep) kernel.vsock.keep = new Set(raw.keep);
 	let rest = mounts;
 	if (opts.restore && vsock) try {
 		rest = await instance.restoreMounts(opts.restore, mounts);
@@ -21857,9 +29103,14 @@ async function createKernelOn(platform, opts = {}) {
 	if (opts.restore) kernel.gpu?.displayChanged(true);
 	instance.startMounts(rest);
 	instance.startCommands(commands);
+	const tsSpec = isNetSpec(opts.net) ? opts.net.tailscale : void 0;
+	if (tailscale && vsock && tsSpec?.guestAddress !== false) tailscale.attachGuest((script, sig) => instance.exec("sh", ["-c", script], {
+		signal: sig,
+		user: "root"
+	}));
 	instance.attachGl(startGl(glPrep, vsock, log));
 	instance.attachVk(startVk(vkPrep, vsock, log));
-	instance.attachVa(startVa(vaPrep, vsock, log, glPrep?.gpu));
+	instance.attachVa(startVa(vaPrep, vsock, log, glPrep?.gpu, cameraStore));
 	if (signal) {
 		const onAbort = () => instance.stop({
 			code: 130,
@@ -21872,6 +29123,13 @@ async function createKernelOn(platform, opts = {}) {
 		}
 	}
 	return instance;
+}
+function loadTailscale() {
+	return import("./client.mjs");
+}
+async function createTailscaleClient(opts) {
+	const { TailscaleClient } = await loadTailscale();
+	return new TailscaleClient(opts);
 }
 const KSTAMP = /^\[ *(\d+\.\d+)\]/;
 const KMAYBE = /^\[ *(\d+(\.\d*)?)?$/;
@@ -21929,7 +29187,7 @@ var ConsoleRouter = class {
 			return;
 		}
 		if (this.#userTail.length > 8192) this.#userTail = this.#userTail.slice(-1024);
-		if (/[#$%>] ?$/.test(this.#userTail.replace(ANSI, ""))) this.#markUserspace("shell prompt");
+		if (/[#$%>⇒] ?$/.test(this.#userTail.replace(ANSI, ""))) this.#markUserspace("shell prompt");
 	}
 	#kernelLine(raw) {
 		const line = raw.replace(/\r/g, "").replace(/\n$/, "");
@@ -22096,6 +29354,2140 @@ async function checkSupport() {
 		problems
 	};
 }
+var GattError = class extends Error {
+	kind;
+	constructor(kind, message) {
+		super(message ?? kind);
+		this.name = "GattError";
+		this.kind = kind;
+	}
+};
+const GATT_PROP_BROADCAST = 1;
+const GATT_PROP_READ = 2;
+const GATT_PROP_WRITE_NO_RESPONSE = 4;
+const GATT_PROP_WRITE = 8;
+const GATT_PROP_NOTIFY = 16;
+const GATT_PROP_INDICATE = 32;
+const GATT_PROP_SIGNED_WRITE = 64;
+const GATT_PROP_EXTENDED = 128;
+const BASE_SUFFIX = "-0000-1000-8000-00805f9b34fb";
+function canonicalUuid(u) {
+	if (typeof u === "number") return (u >>> 0).toString(16).padStart(8, "0") + BASE_SUFFIX;
+	const s = u.trim().toLowerCase().replace(/^0x/, "");
+	if (/^[0-9a-f]{4}$/.test(s)) return "0000" + s + BASE_SUFFIX;
+	if (/^[0-9a-f]{8}$/.test(s)) return s + BASE_SUFFIX;
+	if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s)) return s;
+	throw new Error(`not a UUID: ${u}`);
+}
+function shortUuid(u) {
+	const s = canonicalUuid(u);
+	return s.startsWith("0000") && s.endsWith(BASE_SUFFIX) ? parseInt(s.slice(4, 8), 16) : void 0;
+}
+function uuidBytes(u) {
+	const short = shortUuid(u);
+	if (short !== void 0) return Uint8Array.of(short & 255, short >> 8);
+	const hex = canonicalUuid(u).replace(/-/g, "");
+	const out = /* @__PURE__ */ new Uint8Array(16);
+	for (let i = 0; i < 16; i++) out[15 - i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+	return out;
+}
+function uuidFromBytes(b) {
+	if (b.length === 2) return canonicalUuid(b[0] | b[1] << 8);
+	if (b.length === 4) return canonicalUuid((b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) >>> 0);
+	if (b.length !== 16) throw new Error(`bad UUID length ${b.length}`);
+	let hex = "";
+	for (let i = 15; i >= 0; i--) hex += b[i].toString(16).padStart(2, "0");
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+function deviceAddress(id) {
+	let h1 = 2166136261, h2 = 16777619;
+	for (let i = 0; i < id.length; i++) {
+		const c = id.charCodeAt(i);
+		h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+		h2 = Math.imul(h2 ^ c ^ h1 >>> 7, 16777619) >>> 0;
+	}
+	const a = Uint8Array.of(h1 & 255, h1 >>> 8 & 255, h1 >>> 16 & 255, h1 >>> 24 & 255, h2 & 255, h2 >>> 8 & 255);
+	a[5] = a[5] | 192;
+	if (a.every((x, i) => i === 5 ? (x & 63) === 63 : x === 255)) a[0] = 254;
+	if (a.every((x, i) => i === 5 ? (x & 63) === 0 : x === 0)) a[0] = 1;
+	return a;
+}
+function formatAddress(a) {
+	return [...a].reverse().map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(":");
+}
+function parseAddress(s) {
+	const parts = s.split(":");
+	if (parts.length !== 6 || parts.some((p) => !/^[0-9a-fA-F]{2}$/.test(p))) throw new Error(`not a Bluetooth address: ${s}`);
+	return Uint8Array.from(parts.reverse().map((p) => parseInt(p, 16)));
+}
+const PROP_BITS = {
+	broadcast: 1,
+	read: 2,
+	writeWithoutResponse: 4,
+	write: 8,
+	notify: 16,
+	indicate: 32
+};
+function fakeDemoPeripheral() {
+	return {
+		id: "unkernel-fake-peripheral",
+		name: "unkernel fake",
+		rssi: -50,
+		services: [
+			{
+				uuid: 6159,
+				characteristics: [{
+					uuid: 10777,
+					properties: ["read", "notify"],
+					value: Uint8Array.of(87)
+				}]
+			},
+			{
+				uuid: 6157,
+				characteristics: [{
+					uuid: 10807,
+					properties: ["notify"]
+				}, {
+					uuid: 10808,
+					properties: ["read"],
+					value: Uint8Array.of(1)
+				}]
+			},
+			{
+				uuid: FAKE_LOOPBACK_SERVICE,
+				characteristics: [{
+					uuid: FAKE_LOOPBACK_CHAR,
+					properties: [
+						"read",
+						"write",
+						"writeWithoutResponse",
+						"notify"
+					],
+					value: new TextEncoder().encode("hello"),
+					descriptors: [{
+						uuid: 10497,
+						value: new TextEncoder().encode("loopback")
+					}],
+					onWrite: (v) => v
+				}]
+			}
+		]
+	};
+}
+const FAKE_LOOPBACK_SERVICE = "7b6b0001-6b77-4274-8000-000000000001";
+const FAKE_LOOPBACK_CHAR = "7b6b0002-6b77-4274-8000-000000000001";
+var FakeConnection = class {
+	#central;
+	#st;
+	#notify = /* @__PURE__ */ new Set();
+	#disc = /* @__PURE__ */ new Set();
+	#subs = /* @__PURE__ */ new Set();
+	#hr;
+	open = true;
+	constructor(central, st) {
+		this.#central = central;
+		this.#st = st;
+	}
+	async #wait() {
+		await new Promise((r) => setTimeout(r, this.#st.p.delayMs ?? 0));
+		if (!this.open) throw new GattError("disconnected", "GATT Server is disconnected");
+	}
+	#find(path) {
+		const c = this.#st.p.services[path.service]?.characteristics[path.char];
+		if (!c) throw new GattError("failed", "no such characteristic");
+		if (path.desc === void 0) return { c };
+		const d = c.descriptors?.[path.desc];
+		if (!d) throw new GattError("failed", "no such descriptor");
+		return {
+			c,
+			d
+		};
+	}
+	async discover() {
+		this.#central.calls.push({
+			op: "discover",
+			id: this.#st.p.id
+		});
+		await this.#wait();
+		return this.#st.p.services.map((s) => ({
+			uuid: canonicalUuid(s.uuid),
+			primary: s.primary ?? true,
+			characteristics: s.characteristics.map((c) => ({
+				uuid: canonicalUuid(c.uuid),
+				properties: c.properties.reduce((n, p) => n | (PROP_BITS[p] ?? 0), 0),
+				descriptors: (c.descriptors ?? []).map((d) => ({ uuid: canonicalUuid(d.uuid) }))
+			}))
+		}));
+	}
+	async read(path) {
+		const { c, d } = this.#find(path);
+		this.#central.calls.push({
+			op: "read",
+			id: this.#st.p.id,
+			uuid: canonicalUuid(d ? d.uuid : c.uuid)
+		});
+		await this.#wait();
+		if (d) {
+			if (d.error) throw new GattError(d.error);
+			return (d.value ?? /* @__PURE__ */ new Uint8Array(0)).slice();
+		}
+		if (c.readError) throw new GattError(c.readError);
+		if (!c.properties.includes("read")) throw new GattError("read-not-permitted", "GATT operation not permitted.");
+		return (c.value ?? /* @__PURE__ */ new Uint8Array(0)).slice();
+	}
+	async write(path, value, withResponse) {
+		const { c, d } = this.#find(path);
+		this.#central.calls.push({
+			op: "write",
+			id: this.#st.p.id,
+			uuid: canonicalUuid(d ? d.uuid : c.uuid),
+			value: value.slice(),
+			withResponse
+		});
+		await this.#wait();
+		if (d) {
+			if (d.error) throw new GattError(d.error);
+			d.value = value.slice();
+			return;
+		}
+		if (c.writeError) throw new GattError(c.writeError);
+		if (!(withResponse ? c.properties.includes("write") : c.properties.includes("writeWithoutResponse"))) throw new GattError("write-not-permitted", "GATT operation not permitted.");
+		c.value = value.slice();
+		const echo = c.onWrite?.(value.slice());
+		if (echo) setTimeout(() => this.emit(path, echo), 0);
+	}
+	async subscribe(path, on) {
+		const { c } = this.#find(path);
+		this.#central.calls.push({
+			op: "subscribe",
+			id: this.#st.p.id,
+			uuid: canonicalUuid(c.uuid),
+			on
+		});
+		await this.#wait();
+		if (!c.properties.includes("notify") && !c.properties.includes("indicate")) throw new GattError("not-supported", "The characteristic does not support notifications.");
+		const key = `${path.service}/${path.char}`;
+		if (on) this.#subs.add(key);
+		else this.#subs.delete(key);
+		const hr = canonicalUuid(c.uuid) === canonicalUuid(10807);
+		if (hr && on && !this.#hr) {
+			let bpm = 60;
+			this.#hr = setInterval(() => this.emit(path, Uint8Array.of(0, bpm = bpm >= 80 ? 60 : bpm + 1)), 1e3);
+			this.#hr.unref?.();
+		} else if (hr && !on && this.#hr) {
+			clearInterval(this.#hr);
+			this.#hr = void 0;
+		}
+	}
+	emit(path, value) {
+		if (!this.open || !this.#subs.has(`${path.service}/${path.char}`)) return;
+		for (const l of this.#notify) try {
+			l(path, value.slice());
+		} catch {}
+	}
+	onNotify(listener) {
+		this.#notify.add(listener);
+		return () => this.#notify.delete(listener);
+	}
+	onDisconnect(listener) {
+		this.#disc.add(listener);
+		return () => this.#disc.delete(listener);
+	}
+	#end() {
+		this.open = false;
+		if (this.#hr) clearInterval(this.#hr);
+		this.#hr = void 0;
+		this.#subs.clear();
+		if (this.#st.conn === this) this.#st.conn = void 0;
+	}
+	disconnect() {
+		if (!this.open) return;
+		this.#central.calls.push({
+			op: "disconnect",
+			id: this.#st.p.id
+		});
+		this.#end();
+	}
+	remoteDisconnect() {
+		if (!this.open) return;
+		this.#end();
+		for (const l of this.#disc) try {
+			l();
+		} catch {}
+	}
+};
+var FakeGattCentral = class {
+	label = "Fake Bluetooth";
+	calls = [];
+	scanning = false;
+	#devs = /* @__PURE__ */ new Map();
+	#onDevice = /* @__PURE__ */ new Set();
+	#onRemove = /* @__PURE__ */ new Set();
+	constructor(peripherals = []) {
+		for (const p of peripherals) this.#devs.set(p.id, {
+			p,
+			conn: void 0
+		});
+	}
+	#info(p) {
+		const adv = p.advertise ?? p.services.filter((s) => s.primary ?? true).map((s) => s.uuid);
+		return {
+			id: p.id,
+			name: p.name,
+			uuids: adv.map(canonicalUuid),
+			rssi: p.rssi,
+			seen: this.scanning
+		};
+	}
+	devices() {
+		return [...this.#devs.values()].map((s) => this.#info(s.p));
+	}
+	onDevice(listener) {
+		this.#onDevice.add(listener);
+		return () => this.#onDevice.delete(listener);
+	}
+	onRemove(listener) {
+		this.#onRemove.add(listener);
+		return () => this.#onRemove.delete(listener);
+	}
+	scan(on) {
+		this.scanning = on;
+		this.calls.push({
+			op: "scan",
+			on
+		});
+	}
+	add(p) {
+		this.#devs.set(p.id, {
+			p,
+			conn: void 0
+		});
+		const d = this.#info(p);
+		for (const l of this.#onDevice) try {
+			l(d);
+		} catch {}
+	}
+	remove(id) {
+		const st = this.#devs.get(id);
+		if (!st) return;
+		st.conn?.remoteDisconnect();
+		this.#devs.delete(id);
+		for (const l of this.#onRemove) try {
+			l(id);
+		} catch {}
+	}
+	peripheral(id) {
+		return this.#devs.get(id)?.p;
+	}
+	connected(id) {
+		return !!this.#devs.get(id)?.conn?.open;
+	}
+	async connect(id) {
+		this.calls.push({
+			op: "connect",
+			id
+		});
+		const st = this.#devs.get(id);
+		if (!st) throw new GattError("failed", `no device ${id}`);
+		await new Promise((r) => setTimeout(r, st.p.delayMs ?? 0));
+		if (st.p.connectError) throw new GattError("failed", st.p.connectError);
+		st.conn?.remoteDisconnect();
+		const c = new FakeConnection(this, st);
+		st.conn = c;
+		return c;
+	}
+	notify(id, charUuid, value) {
+		const st = this.#devs.get(id);
+		if (!st?.conn) return false;
+		const want = canonicalUuid(charUuid);
+		for (let s = 0; s < st.p.services.length; s++) {
+			const cs = st.p.services[s].characteristics;
+			for (let c = 0; c < cs.length; c++) {
+				if (canonicalUuid(cs[c].uuid) !== want) continue;
+				cs[c].value = value.slice();
+				st.conn.emit({
+					service: s,
+					char: c
+				}, value);
+				return true;
+			}
+		}
+		return false;
+	}
+	disconnectRemote(id) {
+		this.#devs.get(id)?.conn?.remoteDisconnect();
+	}
+};
+const SCAN_REPEAT_MS = 1e3;
+const ATT_MTU = 517;
+const ACCEPT_LIST_SIZE = 16;
+const HCI_VERSION = 8;
+const MANUFACTURER = 1521;
+const ST_UNKNOWN_COMMAND = 1;
+const ST_UNKNOWN_CONN = 2;
+const ST_MEMORY_FULL = 7;
+const ST_DISALLOWED = 12;
+const ST_INVALID_PARAMS = 18;
+const ST_REMOTE_USER = 19;
+const ST_LOCAL_HOST = 22;
+const ST_CONN_FAILED = 62;
+const ATT_ERROR_RSP = 1;
+const ATT_ERR = {
+	invalidHandle: 1,
+	readNotPermitted: 2,
+	writeNotPermitted: 3,
+	invalidPdu: 4,
+	insufficientAuthentication: 5,
+	requestNotSupported: 6,
+	invalidOffset: 7,
+	insufficientAuthorization: 8,
+	attributeNotFound: 10,
+	attributeNotLong: 11,
+	invalidLength: 13,
+	unlikely: 14,
+	insufficientEncryption: 15,
+	unsupportedGroupType: 16,
+	cccdImproper: 253
+};
+const KIND_TO_ATT = {
+	"read-not-permitted": 2,
+	"write-not-permitted": 3,
+	"insufficient-authentication": 5,
+	"insufficient-authorization": 8,
+	"insufficient-encryption": 15,
+	"invalid-offset": 7,
+	"invalid-length": 13,
+	"not-supported": 6,
+	disconnected: 14,
+	failed: 14
+};
+const U_PRIMARY = canonicalUuid(10240);
+const U_SECONDARY = canonicalUuid(10241);
+const U_INCLUDE = canonicalUuid(10242);
+const U_CHAR = canonicalUuid(10243);
+const U_CCCD = canonicalUuid(10498);
+const U_GAP = canonicalUuid(6144);
+const U_GATT = canonicalUuid(6145);
+const COMMANDS = [
+	[0, 5],
+	[2, 7],
+	[5, 6],
+	[5, 7],
+	[14, 3],
+	[14, 5],
+	[14, 7],
+	[15, 1],
+	[25, 0],
+	[25, 1],
+	[25, 2],
+	[25, 4],
+	[26, 2],
+	[26, 3],
+	[26, 4],
+	[26, 5],
+	[26, 6],
+	[26, 7],
+	[27, 0],
+	[27, 1],
+	[27, 2],
+	[27, 5],
+	[27, 7],
+	[28, 3]
+];
+const le16$1 = (v) => [v & 255, v >> 8 & 255];
+const rd16 = (b, at) => b[at] | b[at + 1] << 8;
+const hex$1 = (a) => [...a].map((x) => x.toString(16).padStart(2, "0")).join("");
+function randomControllerAddress() {
+	const a = /* @__PURE__ */ new Uint8Array(6);
+	globalThis.crypto.getRandomValues(a);
+	a[5] = a[5] & 252 | 2;
+	return a;
+}
+var VirtualLeController = class {
+	bus = "virtual";
+	label;
+	address;
+	central;
+	stats = {
+		commands: 0,
+		unknownCommands: 0,
+		advReports: 0,
+		connections: 0,
+		attRequests: 0,
+		notifications: 0
+	};
+	#log;
+	#sink;
+	#unsub = [];
+	#unknownLogged = /* @__PURE__ */ new Set();
+	#eventMask = Uint8Array.of(255, 255, 251, 255, 7, 248, 191, 61);
+	#leMask = Uint8Array.of(31, 0, 0, 0, 0, 0, 0, 0);
+	#scanParams = {
+		active: false,
+		filter: 0
+	};
+	#scanning = false;
+	#filterDup = false;
+	#reported = /* @__PURE__ */ new Map();
+	#scanTimer;
+	#accept = /* @__PURE__ */ new Set();
+	#devices = /* @__PURE__ */ new Map();
+	#pending;
+	#links = /* @__PURE__ */ new Map();
+	#nextHandle = 64;
+	#completed = /* @__PURE__ */ new Map();
+	#activity = /* @__PURE__ */ new Set();
+	#epoch = 0;
+	constructor(opts) {
+		this.central = opts.central;
+		this.label = opts.label ?? opts.central.label ?? "Bluetooth";
+		this.address = typeof opts.address === "string" ? parseAddress(opts.address) : opts.address?.slice() ?? randomControllerAddress();
+		if (this.address.length !== 6) throw new Error("bluetooth: an address is 6 bytes");
+		this.#log = opts.log ?? ((m) => console.error(m));
+	}
+	get addressText() {
+		return formatAddress(this.address);
+	}
+	get scanning() {
+		return this.#scanning;
+	}
+	get activity() {
+		return {
+			scanning: this.#scanning,
+			connected: [...this.#links.values()].map((l) => l.id)
+		};
+	}
+	onActivity(listener) {
+		this.#activity.add(listener);
+		return () => this.#activity.delete(listener);
+	}
+	#changed() {
+		const a = this.activity;
+		for (const l of this.#activity) try {
+			l(a);
+		} catch {}
+	}
+	attach(sink) {
+		this.#sink = sink;
+		this.#reset(false);
+		this.#refreshDevices();
+		this.#unsub.push(this.central.onDevice((d) => this.#onDevice(d)));
+		if (this.central.onRemove) this.#unsub.push(this.central.onRemove((id) => this.#onRemove(id)));
+	}
+	open() {}
+	close() {
+		this.#reset(false);
+	}
+	detach() {
+		this.#reset(false);
+		for (const u of this.#unsub) u();
+		this.#unsub = [];
+		this.#sink = void 0;
+	}
+	send(packet) {
+		if (!this.#sink || packet.length < 2) return;
+		if (packet[0] === 1) this.#command(packet.subarray(1));
+		else if (packet[0] === 2) this.#acl(packet.subarray(1));
+	}
+	#emit(code, params) {
+		if (!this.#sink) return;
+		const p = Uint8Array.from(params);
+		const out = new Uint8Array(3 + p.length);
+		out[0] = 4;
+		out[1] = code;
+		out[2] = p.length;
+		out.set(p, 3);
+		this.#sink.packet(out);
+	}
+	#masked(code) {
+		const bit = code - 1;
+		return bit >= 0 && bit < 64 && !(this.#eventMask[bit >> 3] & 1 << (bit & 7));
+	}
+	#event(code, params) {
+		if (!this.#masked(code)) this.#emit(code, params);
+	}
+	#complete(opcode, params) {
+		this.#emit(14, [
+			1,
+			...le16$1(opcode),
+			...Array.from(params)
+		]);
+	}
+	#status(opcode, status) {
+		this.#emit(15, [
+			status,
+			1,
+			...le16$1(opcode)
+		]);
+	}
+	#leEvent(sub, params) {
+		if (this.#masked(62)) return;
+		const bit = sub - 1;
+		if (!(this.#leMask[bit >> 3] & 1 << (bit & 7))) return;
+		this.#emit(62, [sub, ...Array.from(params)]);
+	}
+	#reset(full = true) {
+		this.#epoch++;
+		for (const l of [...this.#links.values()]) this.#dropLink(l, void 0);
+		this.#links.clear();
+		if (this.#pending) this.#pending.cancelled = true;
+		this.#pending = void 0;
+		this.#completed.clear();
+		this.#setScan(false);
+		this.#accept.clear();
+		this.#reported.clear();
+		if (full) {
+			this.#eventMask = Uint8Array.of(255, 255, 251, 255, 7, 248, 191, 61);
+			this.#leMask = Uint8Array.of(31, 0, 0, 0, 0, 0, 0, 0);
+			this.#scanParams = {
+				active: false,
+				filter: 0
+			};
+		}
+	}
+	#command(cmd) {
+		if (cmd.length < 3) return;
+		const op = rd16(cmd, 0);
+		const p = cmd.subarray(3, 3 + cmd[2]);
+		this.stats.commands++;
+		switch (op) {
+			case 3075:
+				this.#reset(true);
+				this.#complete(op, [0]);
+				break;
+			case 3073:
+				if (p.length >= 8) this.#eventMask = p.slice(0, 8);
+				this.#complete(op, [0]);
+				break;
+			case 4097:
+				this.#complete(op, [
+					0,
+					HCI_VERSION,
+					0,
+					0,
+					HCI_VERSION,
+					...le16$1(MANUFACTURER),
+					0,
+					0
+				]);
+				break;
+			case 4098: {
+				const bits = /* @__PURE__ */ new Uint8Array(64);
+				for (const [o, b] of COMMANDS) bits[o] = bits[o] | 1 << b;
+				this.#complete(op, [0, ...bits]);
+				break;
+			}
+			case 4099:
+				this.#complete(op, [
+					0,
+					0,
+					0,
+					0,
+					0,
+					96,
+					0,
+					0,
+					0
+				]);
+				break;
+			case 4101:
+				this.#complete(op, [
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0
+				]);
+				break;
+			case 4105:
+				this.#complete(op, [0, ...this.address]);
+				break;
+			case 1030:
+				this.#disconnectCmd(op, p);
+				break;
+			case 1053: {
+				const link = p.length >= 2 ? this.#links.get(rd16(p, 0) & 4095) : void 0;
+				this.#status(op, link ? 0 : ST_UNKNOWN_CONN);
+				if (link) queueMicrotask(() => this.#event(12, [
+					0,
+					...le16$1(link.handle),
+					HCI_VERSION,
+					255,
+					255,
+					0,
+					0
+				]));
+				break;
+			}
+			case 8193:
+				if (p.length >= 8) this.#leMask = p.slice(0, 8);
+				this.#complete(op, [0]);
+				break;
+			case 8194:
+				this.#complete(op, [
+					0,
+					...le16$1(251),
+					16
+				]);
+				break;
+			case 8195:
+				this.#complete(op, [
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0
+				]);
+				break;
+			case 8197:
+				this.#complete(op, [this.#scanning ? ST_DISALLOWED : 0]);
+				break;
+			case 8203:
+				if (this.#scanning) {
+					this.#complete(op, [ST_DISALLOWED]);
+					break;
+				}
+				if (p.length < 7) {
+					this.#complete(op, [ST_INVALID_PARAMS]);
+					break;
+				}
+				this.#scanParams = {
+					active: p[0] === 1,
+					filter: p[6] & 1
+				};
+				this.#complete(op, [0]);
+				break;
+			case 8204:
+				if (p.length < 2) {
+					this.#complete(op, [ST_INVALID_PARAMS]);
+					break;
+				}
+				this.#complete(op, [0]);
+				this.#filterDup = p[1] === 1;
+				this.#setScan(p[0] === 1);
+				break;
+			case 8205:
+				this.#createConnection(op, p);
+				break;
+			case 8206:
+				this.#cancelConnection(op);
+				break;
+			case 8207:
+				this.#complete(op, [0, ACCEPT_LIST_SIZE]);
+				break;
+			case 8208:
+				this.#accept.clear();
+				this.#complete(op, [0]);
+				break;
+			case 8209:
+				if (p.length < 7) this.#complete(op, [ST_INVALID_PARAMS]);
+				else if (this.#accept.size >= ACCEPT_LIST_SIZE) this.#complete(op, [ST_MEMORY_FULL]);
+				else {
+					this.#accept.add(hex$1(p.subarray(1, 7)));
+					this.#complete(op, [0]);
+				}
+				break;
+			case 8210:
+				if (p.length >= 7) this.#accept.delete(hex$1(p.subarray(1, 7)));
+				this.#complete(op, [0]);
+				break;
+			case 8211: {
+				const link = p.length >= 10 ? this.#links.get(rd16(p, 0) & 4095) : void 0;
+				this.#status(op, link ? 0 : ST_UNKNOWN_CONN);
+				if (link) {
+					const interval = Math.max(6, Math.min(3200, rd16(p, 2)));
+					const latency = rd16(p, 6), timeout = rd16(p, 8);
+					queueMicrotask(() => this.#leEvent(3, [
+						0,
+						...le16$1(link.handle),
+						...le16$1(interval),
+						...le16$1(latency),
+						...le16$1(timeout)
+					]));
+				}
+				break;
+			}
+			case 8214: {
+				const link = p.length >= 2 ? this.#links.get(rd16(p, 0) & 4095) : void 0;
+				this.#status(op, link ? 0 : ST_UNKNOWN_CONN);
+				if (link) queueMicrotask(() => this.#leEvent(4, [
+					0,
+					...le16$1(link.handle),
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0
+				]));
+				break;
+			}
+			case 8216: {
+				const r = /* @__PURE__ */ new Uint8Array(8);
+				globalThis.crypto.getRandomValues(r);
+				this.#complete(op, [0, ...r]);
+				break;
+			}
+			case 8220:
+				this.#complete(op, [
+					0,
+					112,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0
+				]);
+				break;
+			default:
+				this.stats.unknownCommands++;
+				if (!this.#unknownLogged.has(op)) {
+					this.#unknownLogged.add(op);
+					this.#log(`[bluetooth] unknown HCI command 0x${op.toString(16).padStart(4, "0")} (OGF 0x${(op >> 10).toString(16)}, OCF 0x${(op & 1023).toString(16)})`);
+				}
+				this.#complete(op, [ST_UNKNOWN_COMMAND]);
+		}
+	}
+	#refreshDevices() {
+		this.#devices.clear();
+		for (const d of this.central.devices()) this.#devices.set(hex$1(deviceAddress(d.id)), d);
+	}
+	#onDevice(d) {
+		const key = hex$1(deviceAddress(d.id));
+		const merged = {
+			...this.#devices.get(key),
+			id: d.id
+		};
+		for (const [k, v] of Object.entries(d)) if (v !== void 0) merged[k] = v;
+		this.#devices.set(key, merged);
+		if (this.#scanning) this.#report(key, this.#devices.get(key));
+		this.#tryPending();
+	}
+	#onRemove(id) {
+		this.#devices.delete(hex$1(deviceAddress(id)));
+		for (const l of this.#links.values()) if (l.id === id) this.#dropLink(l, ST_REMOTE_USER);
+	}
+	#setScan(on) {
+		if (on === this.#scanning) {
+			if (on) this.#reported.clear();
+			return;
+		}
+		this.#scanning = on;
+		if (this.#scanTimer) clearInterval(this.#scanTimer);
+		this.#scanTimer = void 0;
+		this.#reported.clear();
+		try {
+			this.central.scan?.(on);
+		} catch (e) {
+			this.#log(`[bluetooth] scan: ${e?.message ?? e}`);
+		}
+		if (on) {
+			this.#refreshDevices();
+			const epoch = this.#epoch;
+			setTimeout(() => {
+				if (this.#epoch === epoch && this.#scanning) this.#reportAll();
+			}, 100).unref?.();
+			this.#scanTimer = setInterval(() => this.#reportAll(), SCAN_REPEAT_MS);
+			this.#scanTimer.unref?.();
+		}
+		this.#changed();
+	}
+	#reportAll() {
+		if (!this.#scanning) return;
+		for (const [key, d] of this.#devices) this.#report(key, d);
+	}
+	#report(key, d) {
+		if (!this.#scanning || !this.#sink) return;
+		if (this.#scanParams.filter && !this.#accept.has(key)) return;
+		if ([...this.#links.values()].some((l) => l.id === d.id)) return;
+		const { adv, rsp } = advertisingData(d);
+		const sig = hex$1(adv) + "/" + hex$1(rsp);
+		const last = this.#reported.get(key);
+		const now = performance.now();
+		if (this.#filterDup && last?.sig === sig && now - last.at < 3e3) return;
+		this.#reported.set(key, {
+			sig,
+			at: now
+		});
+		const addr = deviceAddress(d.id);
+		const rssi = d.rssi === void 0 ? 127 : Math.max(-127, Math.min(20, Math.round(d.rssi)));
+		const one = (type, data) => this.#leEvent(2, [
+			1,
+			type,
+			1,
+			...addr,
+			data.length,
+			...data,
+			rssi & 255
+		]);
+		one(0, adv);
+		if (this.#scanParams.active) one(4, rsp);
+		this.stats.advReports++;
+	}
+	#createConnection(op, p) {
+		if (p.length < 25) {
+			this.#status(op, ST_INVALID_PARAMS);
+			return;
+		}
+		if (this.#pending) {
+			this.#status(op, ST_DISALLOWED);
+			return;
+		}
+		this.#status(op, 0);
+		this.#pending = {
+			useAcceptList: (p[4] & 1) === 1,
+			peerType: p[5],
+			peer: p.slice(6, 12),
+			intervalMin: Math.max(6, Math.min(3200, rd16(p, 13))),
+			latency: rd16(p, 17),
+			timeout: rd16(p, 19),
+			connecting: false,
+			cancelled: false
+		};
+		this.#tryPending();
+	}
+	#tryPending() {
+		const pend = this.#pending;
+		if (!pend || pend.connecting || pend.cancelled) return;
+		let key;
+		if (pend.useAcceptList) key = [...this.#devices.keys()].find((k) => this.#accept.has(k));
+		else if (pend.peer && this.#devices.has(hex$1(pend.peer))) key = hex$1(pend.peer);
+		if (!key) return;
+		const dev = this.#devices.get(key);
+		pend.connecting = true;
+		const epoch = this.#epoch;
+		const addr = deviceAddress(dev.id);
+		this.central.connect(dev.id).then((conn) => {
+			if (pend.cancelled || this.#epoch !== epoch || !this.#sink) {
+				conn.disconnect();
+				return;
+			}
+			this.#pending = void 0;
+			this.#openLink(dev, addr, conn, pend);
+		}, (e) => {
+			if (pend.cancelled || this.#epoch !== epoch) return;
+			this.#pending = void 0;
+			this.#log(`[bluetooth] connect ${dev.name ?? dev.id}: ${e?.message ?? e}`);
+			this.#connComplete(ST_CONN_FAILED, 0, addr, pend);
+		});
+	}
+	#connComplete(status, handle, addr, pend) {
+		this.#leEvent(1, [
+			status,
+			...le16$1(handle),
+			0,
+			1,
+			...addr,
+			...le16$1(pend.intervalMin),
+			...le16$1(pend.latency),
+			...le16$1(pend.timeout),
+			0
+		]);
+	}
+	#cancelConnection(op) {
+		const pend = this.#pending;
+		if (!pend) {
+			this.#complete(op, [ST_DISALLOWED]);
+			return;
+		}
+		pend.cancelled = true;
+		this.#pending = void 0;
+		this.#complete(op, [0]);
+		this.#connComplete(ST_UNKNOWN_CONN, 0, pend.peer ?? /* @__PURE__ */ new Uint8Array(6), pend);
+	}
+	#openLink(dev, addr, conn, pend) {
+		let handle = this.#nextHandle;
+		while (this.#links.has(handle)) handle = handle >= 3839 ? 64 : handle + 1;
+		this.#nextHandle = handle >= 3839 ? 64 : handle + 1;
+		const link = {
+			handle,
+			id: dev.id,
+			addr,
+			addrType: 1,
+			conn,
+			mtu: 23,
+			db: localDb(dev.name),
+			ready: Promise.resolve(),
+			att: Promise.resolve(),
+			ops: Promise.resolve(),
+			rx: void 0,
+			rxLen: 0,
+			cccd: /* @__PURE__ */ new Map(),
+			indications: [],
+			indicating: false,
+			prepared: [],
+			blobs: /* @__PURE__ */ new Map(),
+			unsub: [],
+			closed: false
+		};
+		this.#links.set(handle, link);
+		this.stats.connections++;
+		link.unsub.push(conn.onDisconnect(() => this.#dropLink(link, ST_REMOTE_USER)));
+		link.unsub.push(conn.onNotify((path, value) => this.#notified(link, path, value)));
+		this.#connComplete(0, handle, addr, pend);
+		link.ready = this.#remote(link, () => conn.discover()).then((services) => {
+			if (!link.closed) link.db = buildDb(dev.name, services);
+		}, (e) => this.#log(`[bluetooth] ${dev.name ?? dev.id}: discovery failed: ${e?.message ?? e}`));
+		this.#changed();
+	}
+	#disconnectCmd(op, p) {
+		const link = p.length >= 3 ? this.#links.get(rd16(p, 0) & 4095) : void 0;
+		if (!link) {
+			this.#status(op, ST_UNKNOWN_CONN);
+			return;
+		}
+		this.#status(op, 0);
+		this.#dropLink(link, ST_LOCAL_HOST);
+	}
+	#dropLink(link, reason) {
+		if (link.closed) return;
+		link.closed = true;
+		this.#links.delete(link.handle);
+		this.#completed.delete(link.handle);
+		for (const u of link.unsub) u();
+		try {
+			link.conn.disconnect();
+		} catch {}
+		if (reason !== void 0) this.#event(5, [
+			0,
+			...le16$1(link.handle),
+			reason
+		]);
+		this.#changed();
+	}
+	#remote(link, fn) {
+		const run = link.ops.then(() => {
+			if (link.closed) throw new GattError("disconnected", "the link is gone");
+			return fn();
+		});
+		link.ops = run.catch(() => {});
+		return run;
+	}
+	#acl(pkt) {
+		if (pkt.length < 4) return;
+		const hf = rd16(pkt, 0);
+		const handle = hf & 4095, pb = hf >> 12 & 3;
+		const len = rd16(pkt, 2);
+		const data = pkt.subarray(4, 4 + len);
+		const link = this.#links.get(handle);
+		if (!link) return;
+		this.#countCompleted(handle);
+		if (pb === 1) {
+			if (!link.rx) return;
+			const n = new Uint8Array(link.rx.length + data.length);
+			n.set(link.rx);
+			n.set(data, link.rx.length);
+			link.rx = n;
+		} else {
+			if (data.length < 4) return;
+			link.rx = data.slice();
+			link.rxLen = rd16(data, 0) + 4;
+		}
+		if (link.rx.length >= link.rxLen) {
+			const pdu = link.rx.subarray(0, link.rxLen);
+			link.rx = void 0;
+			const cid = rd16(pdu, 2);
+			const payload = pdu.subarray(4);
+			if (cid === 4) this.#att(link, payload);
+			else if (cid === 5) this.#signal(link, payload);
+			else if (cid === 6) this.#smp(link, payload);
+		}
+	}
+	#countCompleted(handle) {
+		const was = this.#completed.size;
+		this.#completed.set(handle, (this.#completed.get(handle) ?? 0) + 1);
+		if (!was) queueMicrotask(() => this.#flushCompleted());
+	}
+	#flushCompleted() {
+		if (!this.#completed.size) return;
+		const entries = [...this.#completed];
+		this.#completed.clear();
+		const out = [entries.length];
+		for (const [h, n] of entries) out.push(...le16$1(h), ...le16$1(n));
+		this.#emit(19, out);
+	}
+	#l2cap(link, cid, payload) {
+		if (link.closed || !this.#sink) return;
+		const pdu = new Uint8Array(4 + payload.length);
+		pdu.set([...le16$1(payload.length), ...le16$1(cid)]);
+		pdu.set(payload, 4);
+		for (let at = 0; at < pdu.length; at += 251) {
+			const frag = pdu.subarray(at, at + 251);
+			const pb = at === 0 ? 2 : 1;
+			const out = new Uint8Array(5 + frag.length);
+			out[0] = 2;
+			out.set([...le16$1(link.handle | pb << 12), ...le16$1(frag.length)], 1);
+			out.set(frag, 5);
+			this.#sink.packet(out);
+		}
+	}
+	#signal(link, p) {
+		if (p.length < 4) return;
+		const code = p[0], ident = p[1];
+		const data = p.subarray(4, 4 + rd16(p, 2));
+		const reply = (rcode, body) => this.#l2cap(link, 5, Uint8Array.from([
+			rcode,
+			ident,
+			...le16$1(body.length),
+			...body
+		]));
+		switch (code) {
+			case 1:
+			case 19:
+			case 22: break;
+			case 20:
+				reply(21, [
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					...le16$1(2)
+				]);
+				break;
+			case 23: {
+				const n = Math.max(0, Math.floor((data.length - 8) / 2));
+				reply(24, [
+					0,
+					0,
+					0,
+					0,
+					...le16$1(2),
+					...new Array(n * 2).fill(0)
+				]);
+				break;
+			}
+			case 6:
+				reply(1, [...le16$1(2), ...data.length >= 4 ? [
+					data[0],
+					data[1],
+					data[2],
+					data[3]
+				] : [
+					0,
+					0,
+					0,
+					0
+				]]);
+				break;
+			default:
+				if (code & 1) break;
+				reply(1, [...le16$1(0)]);
+		}
+	}
+	#smp(link, p) {
+		if (!p.length || p[0] === 5) return;
+		this.#l2cap(link, 6, Uint8Array.of(5, 5));
+	}
+	#attSend(link, pdu) {
+		this.#l2cap(link, 4, Uint8Array.from(pdu));
+	}
+	#attError(link, req, handle, code) {
+		this.#attSend(link, [
+			ATT_ERROR_RSP,
+			req,
+			...le16$1(handle),
+			code
+		]);
+	}
+	#att(link, p) {
+		if (!p.length) return;
+		const op = p[0];
+		if (op === 2 && p.length >= 3) {
+			link.mtu = Math.max(23, Math.min(517, rd16(p, 1)));
+			this.#attSend(link, [3, ...le16$1(517)]);
+			return;
+		}
+		if (op === 30) {
+			link.indicating = false;
+			this.#nextIndication(link);
+			return;
+		}
+		if (op === 82) {
+			link.ready.then(() => this.#writeCommand(link, p));
+			return;
+		}
+		if (op & 64) return;
+		this.stats.attRequests++;
+		const pdu = p.slice();
+		link.att = link.att.then(() => link.ready).then(() => link.closed ? void 0 : this.#request(link, pdu)).catch((e) => {
+			this.#log(`[bluetooth] ATT 0x${op.toString(16)}: ${e?.message ?? e}`);
+			if (!link.closed) this.#attError(link, op, 0, ATT_ERR.unlikely);
+		});
+	}
+	async #request(link, p) {
+		const op = p[0];
+		const db = link.db;
+		const range = () => {
+			if (p.length < 5) return void 0;
+			const s = rd16(p, 1), e = rd16(p, 3);
+			if (!s || s > e) {
+				this.#attError(link, op, s, ATT_ERR.invalidHandle);
+				return;
+			}
+			return [s, e];
+		};
+		switch (op) {
+			case 4: {
+				const r = range();
+				if (!r) return;
+				const max = link.mtu - 2;
+				let fmt = 0;
+				const out = [];
+				for (const a of db) {
+					if (a.handle < r[0] || a.handle > r[1]) continue;
+					const u = uuidBytes(a.type);
+					const f = u.length === 2 ? 1 : 2;
+					if (!fmt) fmt = f;
+					if (f !== fmt || out.length + 2 + u.length > max) break;
+					out.push(...le16$1(a.handle), ...u);
+				}
+				if (!out.length) this.#attError(link, op, r[0], ATT_ERR.attributeNotFound);
+				else this.#attSend(link, [
+					5,
+					fmt,
+					...out
+				]);
+				return;
+			}
+			case 6: {
+				const r = range();
+				if (!r || p.length < 7) return;
+				const type = canonicalUuid(rd16(p, 5));
+				const value = p.subarray(7);
+				const out = [];
+				for (const a of db) {
+					if (a.handle < r[0] || a.handle > r[1] || a.type !== type || !a.value) continue;
+					if (hex$1(a.value) !== hex$1(value)) continue;
+					if (out.length + 4 > link.mtu - 1) break;
+					out.push(...le16$1(a.handle), ...le16$1(a.end ?? a.handle));
+				}
+				if (!out.length) this.#attError(link, op, r[0], ATT_ERR.attributeNotFound);
+				else this.#attSend(link, [7, ...out]);
+				return;
+			}
+			case 8: {
+				const r = range();
+				if (!r) return;
+				if (p.length !== 7 && p.length !== 21) return this.#attError(link, op, r[0], ATT_ERR.invalidPdu);
+				const type = uuidFromBytes(p.subarray(5));
+				const found = db.filter((a) => a.handle >= r[0] && a.handle <= r[1] && a.type === type);
+				if (!found.length) return this.#attError(link, op, r[0], ATT_ERR.attributeNotFound);
+				if (found[0].value) {
+					const len = Math.min(found[0].value.length, link.mtu - 4, 253);
+					const out = [];
+					for (const a of found) {
+						if (!a.value || Math.min(a.value.length, link.mtu - 4, 253) !== len) break;
+						if (out.length + 2 + len > link.mtu - 2) break;
+						out.push(...le16$1(a.handle), ...a.value.subarray(0, len));
+					}
+					this.#attSend(link, [
+						9,
+						2 + len,
+						...out
+					]);
+					return;
+				}
+				const a = found[0];
+				try {
+					const v = await this.#readAttr(link, a);
+					const len = Math.min(v.length, link.mtu - 4, 253);
+					this.#attSend(link, [
+						9,
+						2 + len,
+						...le16$1(a.handle),
+						...v.subarray(0, len)
+					]);
+				} catch (e) {
+					this.#attError(link, op, a.handle, attCode(e, "read"));
+				}
+				return;
+			}
+			case 16: {
+				const r = range();
+				if (!r) return;
+				if (p.length !== 7 && p.length !== 21) return this.#attError(link, op, r[0], ATT_ERR.invalidPdu);
+				const type = uuidFromBytes(p.subarray(5));
+				if (type !== U_PRIMARY && type !== U_SECONDARY) return this.#attError(link, op, r[0], ATT_ERR.unsupportedGroupType);
+				const found = db.filter((a) => a.handle >= r[0] && a.handle <= r[1] && a.type === type);
+				if (!found.length) return this.#attError(link, op, r[0], ATT_ERR.attributeNotFound);
+				const len = found[0].value.length;
+				const out = [];
+				for (const a of found) {
+					if (a.value.length !== len || out.length + 4 + len > link.mtu - 2) break;
+					out.push(...le16$1(a.handle), ...le16$1(a.end), ...a.value);
+				}
+				this.#attSend(link, [
+					17,
+					4 + len,
+					...out
+				]);
+				return;
+			}
+			case 10:
+			case 12: {
+				if (p.length < (op === 10 ? 3 : 5)) return this.#attError(link, op, 0, ATT_ERR.invalidPdu);
+				const h = rd16(p, 1);
+				const offset = op === 12 ? rd16(p, 3) : 0;
+				const a = db.find((x) => x.handle === h);
+				if (!a) return this.#attError(link, op, h, ATT_ERR.invalidHandle);
+				try {
+					let v = op === 12 && offset > 0 ? link.blobs.get(h) : void 0;
+					if (!v) v = await this.#readAttr(link, a);
+					if (a.path || a.cccdOf !== void 0) link.blobs.set(h, v);
+					if (offset > v.length) return this.#attError(link, op, h, ATT_ERR.invalidOffset);
+					this.#attSend(link, [op + 1, ...v.subarray(offset, offset + link.mtu - 1)]);
+				} catch (e) {
+					this.#attError(link, op, h, attCode(e, "read"));
+				}
+				return;
+			}
+			case 14:
+			case 32: {
+				const handles = [];
+				for (let i = 1; i + 1 < p.length; i += 2) handles.push(rd16(p, i));
+				if (handles.length < 2) return this.#attError(link, op, 0, ATT_ERR.invalidPdu);
+				const out = [];
+				for (const h of handles) {
+					const a = db.find((x) => x.handle === h);
+					if (!a) return this.#attError(link, op, h, ATT_ERR.invalidHandle);
+					try {
+						const v = await this.#readAttr(link, a);
+						if (op === 32) out.push(...le16$1(v.length));
+						out.push(...v);
+					} catch (e) {
+						return this.#attError(link, op, h, attCode(e, "read"));
+					}
+				}
+				this.#attSend(link, [op + 1, ...out.slice(0, link.mtu - 1)]);
+				return;
+			}
+			case 18: {
+				if (p.length < 3) return this.#attError(link, op, 0, ATT_ERR.invalidPdu);
+				const h = rd16(p, 1);
+				const a = db.find((x) => x.handle === h);
+				if (!a) return this.#attError(link, op, h, ATT_ERR.invalidHandle);
+				try {
+					await this.#writeAttr(link, a, p.slice(3), true);
+					this.#attSend(link, [19]);
+				} catch (e) {
+					this.#attError(link, op, h, attCode(e, "write"));
+				}
+				return;
+			}
+			case 22: {
+				if (p.length < 5) return this.#attError(link, op, 0, ATT_ERR.invalidPdu);
+				const h = rd16(p, 1);
+				const a = db.find((x) => x.handle === h);
+				if (!a) return this.#attError(link, op, h, ATT_ERR.invalidHandle);
+				if (!writable(a, true)) return this.#attError(link, op, h, ATT_ERR.writeNotPermitted);
+				if (link.prepared.length >= 64) return this.#attError(link, op, h, 9);
+				link.prepared.push({
+					handle: h,
+					offset: rd16(p, 3),
+					value: p.slice(5)
+				});
+				this.#attSend(link, [23, ...p.subarray(1)]);
+				return;
+			}
+			case 24: {
+				const queue = link.prepared;
+				link.prepared = [];
+				if (p[1] === 1) {
+					const byHandle = /* @__PURE__ */ new Map();
+					for (const w of queue) byHandle.set(w.handle, [...byHandle.get(w.handle) ?? [], w]);
+					for (const [h, parts] of byHandle) {
+						const a = db.find((x) => x.handle === h);
+						const size = Math.max(...parts.map((w) => w.offset + w.value.length));
+						if (size > 512) return this.#attError(link, op, h, ATT_ERR.invalidLength);
+						const v = new Uint8Array(size);
+						for (const w of parts) v.set(w.value, w.offset);
+						try {
+							await this.#writeAttr(link, a, v, true);
+						} catch (e) {
+							return this.#attError(link, op, h, attCode(e, "write"));
+						}
+					}
+				}
+				this.#attSend(link, [25]);
+				return;
+			}
+			default:
+				this.#attError(link, op, 0, ATT_ERR.requestNotSupported);
+				return;
+		}
+	}
+	async #readAttr(link, a) {
+		if (a.cccdOf !== void 0) return Uint8Array.from(le16$1(link.cccd.get(a.cccdOf) ?? 0));
+		if (a.noRead) throw new GattError("read-not-permitted");
+		if (a.value) return a.value;
+		if (!a.path) throw new GattError("read-not-permitted");
+		if (a.props !== void 0 && !(a.props & 2)) throw new GattError("read-not-permitted");
+		const path = a.path;
+		return this.#remote(link, () => link.conn.read(path));
+	}
+	async #writeAttr(link, a, value, withResponse) {
+		if (a.cccdOf !== void 0) return this.#writeCccd(link, a, value);
+		if (!writable(a, withResponse) || !a.path) throw new GattError("write-not-permitted");
+		if (value.length > 512) throw new GattError("invalid-length");
+		const path = a.path;
+		link.blobs.delete(a.handle);
+		await this.#remote(link, () => link.conn.write(path, value, withResponse));
+	}
+	async #writeCccd(link, a, value) {
+		if (value.length !== 2) throw new GattError("invalid-length");
+		const v = rd16(value, 0) & 3;
+		const valueAttr = link.db.find((x) => x.handle === a.cccdOf);
+		const old = link.cccd.get(a.cccdOf) ?? 0;
+		const props = valueAttr?.props ?? 0;
+		if (v & 1 && !(props & 16) || v & 2 && !(props & 32)) {
+			if (!(valueAttr && !valueAttr.path && v === 2)) throw new ATTCodeError(ATT_ERR.cccdImproper);
+		}
+		if (valueAttr?.path && !!v !== !!old) {
+			const path = valueAttr.path;
+			await this.#remote(link, () => link.conn.subscribe(path, !!v));
+		}
+		link.cccd.set(a.cccdOf, v);
+	}
+	#writeCommand(link, p) {
+		if (link.closed || p.length < 3) return;
+		const a = link.db.find((x) => x.handle === rd16(p, 1));
+		if (!a) return;
+		this.#writeAttr(link, a, p.slice(3), false).catch((e) => this.#log(`[bluetooth] write command: ${e?.message ?? e}`));
+	}
+	#notified(link, path, value) {
+		if (link.closed) return;
+		const a = link.db.find((x) => x.path && x.props !== void 0 && x.path.service === path.service && x.path.char === path.char && x.path.desc === void 0);
+		if (!a) return;
+		const cccd = link.cccd.get(a.handle) ?? 0;
+		const v = value.subarray(0, link.mtu - 3);
+		if (cccd & 1) {
+			this.stats.notifications++;
+			this.#attSend(link, [
+				27,
+				...le16$1(a.handle),
+				...v
+			]);
+		} else if (cccd & 2) {
+			this.stats.notifications++;
+			link.indications.push(Uint8Array.from([
+				29,
+				...le16$1(a.handle),
+				...v
+			]));
+			this.#nextIndication(link);
+		}
+	}
+	#nextIndication(link) {
+		if (link.indicating || link.closed) return;
+		const ind = link.indications.shift();
+		if (!ind) return;
+		link.indicating = true;
+		this.#attSend(link, ind);
+	}
+};
+var ATTCodeError = class extends Error {
+	code;
+	constructor(code) {
+		super(`ATT error 0x${code.toString(16)}`);
+		this.code = code;
+	}
+};
+function attCode(e, op) {
+	if (e instanceof ATTCodeError) return e.code;
+	if (e instanceof GattError) {
+		if (e.kind === "read-not-permitted" && op === "write") return ATT_ERR.writeNotPermitted;
+		if (e.kind === "write-not-permitted" && op === "read") return ATT_ERR.readNotPermitted;
+		return KIND_TO_ATT[e.kind] ?? ATT_ERR.unlikely;
+	}
+	return ATT_ERR.unlikely;
+}
+function writable(a, withResponse) {
+	if (a.cccdOf !== void 0) return true;
+	if (!a.path) return false;
+	if (a.props === void 0) return true;
+	return withResponse ? !!(a.props & 8) : !!(a.props & 4);
+}
+function localDb(name) {
+	const db = [];
+	let h = 1;
+	const nameBytes = new TextEncoder().encode((name ?? "").slice(0, 248));
+	db.push({
+		handle: h++,
+		type: U_PRIMARY,
+		value: uuidBytes(U_GAP)
+	});
+	db.push({
+		handle: h++,
+		type: U_CHAR,
+		value: Uint8Array.from([
+			2,
+			...le16$1(h),
+			...uuidBytes(canonicalUuid(10752))
+		])
+	});
+	db.push({
+		handle: h++,
+		type: canonicalUuid(10752),
+		value: nameBytes,
+		props: 2
+	});
+	db.push({
+		handle: h++,
+		type: U_CHAR,
+		value: Uint8Array.from([
+			2,
+			...le16$1(h),
+			...uuidBytes(canonicalUuid(10753))
+		])
+	});
+	db.push({
+		handle: h++,
+		type: canonicalUuid(10753),
+		value: Uint8Array.of(0, 0),
+		props: 2
+	});
+	db[0].end = h - 1;
+	const gatt = db.length;
+	db.push({
+		handle: h++,
+		type: U_PRIMARY,
+		value: uuidBytes(U_GATT)
+	});
+	db.push({
+		handle: h++,
+		type: U_CHAR,
+		value: Uint8Array.from([
+			32,
+			...le16$1(h),
+			...uuidBytes(canonicalUuid(10757))
+		])
+	});
+	const sc = h;
+	db.push({
+		handle: h++,
+		type: canonicalUuid(10757),
+		props: 32,
+		noRead: true
+	});
+	db.push({
+		handle: h++,
+		type: U_CCCD,
+		cccdOf: sc
+	});
+	db[gatt].end = h - 1;
+	return db;
+}
+function buildDb(name, services) {
+	const db = localDb(name);
+	let h = db[db.length - 1].handle + 1;
+	const keep = services.map((s, i) => ({
+		s,
+		i
+	})).filter(({ s }) => s.uuid !== U_GAP && s.uuid !== U_GATT);
+	const ranges = /* @__PURE__ */ new Map();
+	let at = h;
+	for (const { s, i } of keep) {
+		const start = at;
+		at += 1 + (s.includes?.length ?? 0);
+		for (const c of s.characteristics) {
+			at += 2 + c.descriptors.filter((d) => d.uuid !== U_CCCD).length;
+			if (c.properties & 48) at++;
+		}
+		ranges.set(i, [start, at - 1]);
+	}
+	for (const { s, i } of keep) {
+		const svc = {
+			handle: h++,
+			type: s.primary ? U_PRIMARY : U_SECONDARY,
+			value: uuidBytes(s.uuid),
+			end: ranges.get(i)[1]
+		};
+		db.push(svc);
+		for (const inc of s.includes ?? []) {
+			const r = ranges.get(inc);
+			if (!r) {
+				h++;
+				continue;
+			}
+			const u = uuidBytes(services[inc].uuid);
+			db.push({
+				handle: h++,
+				type: U_INCLUDE,
+				value: Uint8Array.from([
+					...le16$1(r[0]),
+					...le16$1(r[1]),
+					...u.length === 2 ? u : []
+				])
+			});
+		}
+		s.characteristics.forEach((c, ci) => {
+			let props = c.properties & 190;
+			if (!c.descriptors.some((d) => shortUuid(d.uuid) === 10496)) props &= -129;
+			const vh = h + 1;
+			db.push({
+				handle: h++,
+				type: U_CHAR,
+				value: Uint8Array.from([
+					props,
+					...le16$1(vh),
+					...uuidBytes(c.uuid)
+				])
+			});
+			db.push({
+				handle: h++,
+				type: c.uuid,
+				path: {
+					service: i,
+					char: ci
+				},
+				props
+			});
+			c.descriptors.forEach((d, di) => {
+				if (d.uuid === U_CCCD) return;
+				db.push({
+					handle: h++,
+					type: d.uuid,
+					path: {
+						service: i,
+						char: ci,
+						desc: di
+					}
+				});
+			});
+			if (c.properties & 48) db.push({
+				handle: h++,
+				type: U_CCCD,
+				cccdOf: vh
+			});
+		});
+		h = svc.end + 1;
+	}
+	return db;
+}
+function advertisingData(d) {
+	const adv = [
+		2,
+		1,
+		6
+	];
+	const rsp = [];
+	const put = (into, type, data) => {
+		if (into.length + 2 + data.length > 31) return false;
+		into.push(data.length + 1, type, ...Array.from(data));
+		return true;
+	};
+	const u16 = [], u128 = [];
+	for (const u of d.uuids ?? []) {
+		const s = shortUuid(u);
+		if (s !== void 0) u16.push(s);
+		else u128.push(uuidBytes(u));
+	}
+	const name = new TextEncoder().encode(d.name ?? "");
+	if (u16.length) {
+		const room = Math.floor((31 - adv.length - 2) / 2);
+		const n = Math.min(u16.length, room);
+		put(adv, n < u16.length ? 2 : 3, u16.slice(0, n).flatMap(le16$1));
+	}
+	if (name.length && !put(adv, 9, name)) {
+		if (!put(rsp, 9, name)) put(rsp, 8, name.subarray(0, 29));
+	}
+	if (u128.length) put(adv.length + 18 <= 31 ? adv : rsp, u128.length > 1 ? 6 : 7, u128[0]);
+	if (d.txPower !== void 0) put(adv.length + 3 <= 31 ? adv : rsp, 10, [d.txPower & 255]);
+	for (const [cid, data] of d.manufacturerData ?? []) if (!put(adv, 255, [...le16$1(cid), ...data])) put(rsp, 255, [...le16$1(cid), ...data.subarray(0, 27 - rsp.length)]);
+	for (const [u, data] of d.serviceData ?? []) {
+		const s = shortUuid(u);
+		if (s === void 0) continue;
+		if (!put(adv, 22, [...le16$1(s), ...data])) put(rsp, 22, [...le16$1(s), ...data]);
+	}
+	return {
+		adv: Uint8Array.from(adv),
+		rsp: Uint8Array.from(rsp)
+	};
+}
+var FakeError = class extends Error {
+	constructor(name, message = name) {
+		super(message);
+		this.name = name;
+	}
+};
+const le16 = (n) => [n & 255, n >> 8 & 255];
+function strDesc(s) {
+	const out = [2 + s.length * 2, 3];
+	for (const ch of s) out.push(...le16(ch.charCodeAt(0)));
+	return Uint8Array.from(out);
+}
+var FakeUsbBackend = class {
+	info;
+	speed;
+	calls = [];
+	device;
+	config;
+	bos;
+	opened = false;
+	configuration = 1;
+	claimed = /* @__PURE__ */ new Set();
+	alts = /* @__PURE__ */ new Map();
+	halted = /* @__PURE__ */ new Set();
+	resets = 0;
+	looped = 0;
+	controlBuffer = /* @__PURE__ */ new Uint8Array(0);
+	#eps = /* @__PURE__ */ new Map();
+	#loop = [];
+	#intr = [];
+	#readers = /* @__PURE__ */ new Map();
+	#fail = /* @__PURE__ */ new Map();
+	#lost = /* @__PURE__ */ new Set();
+	#gone = false;
+	#isoSeq = 0;
+	constructor(opts = {}) {
+		this.speed = opts.speed ?? "high";
+		const vid = opts.vendorId ?? 4617, pid = opts.productId ?? 1;
+		const serial = opts.serialNumber ?? "kwusb-0001";
+		this.info = {
+			vendorId: vid,
+			productId: pid,
+			serialNumber: serial,
+			manufacturerName: "unkernel",
+			productName: "kwusb test device",
+			label: opts.label ?? `USB ${vid.toString(16).padStart(4, "0")}:${pid.toString(16).padStart(4, "0")} kwusb test device`
+		};
+		const ss = this.speed === "super", hs = this.speed === "high";
+		const bulk = ss ? 1024 : hs ? 512 : 64;
+		const iso = ss || hs ? 512 : 256;
+		this.#eps.set(1, {
+			iface: 0,
+			alts: [0, 1],
+			maxPacket: bulk
+		});
+		this.#eps.set(129, {
+			iface: 0,
+			alts: [0, 1],
+			maxPacket: bulk
+		});
+		this.#eps.set(130, {
+			iface: 0,
+			alts: [0, 1],
+			maxPacket: 64
+		});
+		this.#eps.set(131, {
+			iface: 0,
+			alts: [1],
+			maxPacket: iso
+		});
+		this.#eps.set(132, {
+			iface: 1,
+			alts: [0],
+			maxPacket: 8
+		});
+		this.device = Uint8Array.from([
+			18,
+			1,
+			...le16(ss ? 768 : 512),
+			0,
+			0,
+			0,
+			ss ? 9 : 64,
+			...le16(vid),
+			...le16(pid),
+			...le16(256),
+			1,
+			2,
+			3,
+			1
+		]);
+		const comp = (bpi) => ss ? [
+			6,
+			48,
+			0,
+			0,
+			...le16(bpi)
+		] : [];
+		const ep = (addr, attr, maxp, interval, bpi = 0) => [
+			7,
+			5,
+			addr,
+			attr,
+			...le16(maxp),
+			interval,
+			...comp(bpi)
+		];
+		const intInterval = ss || hs ? 4 : 1;
+		const body = [
+			9,
+			4,
+			0,
+			0,
+			3,
+			255,
+			0,
+			0,
+			0,
+			...ep(1, 2, bulk, 0),
+			...ep(129, 2, bulk, 0),
+			...ep(130, 3, 64, intInterval, 64),
+			9,
+			4,
+			0,
+			1,
+			4,
+			255,
+			0,
+			0,
+			0,
+			...ep(1, 2, bulk, 0),
+			...ep(129, 2, bulk, 0),
+			...ep(130, 3, 64, intInterval, 64),
+			...ep(131, 5, iso, 1, iso),
+			9,
+			4,
+			1,
+			0,
+			1,
+			3,
+			0,
+			0,
+			0,
+			9,
+			33,
+			17,
+			1,
+			0,
+			1,
+			34,
+			32,
+			0,
+			...ep(132, 3, 8, intInterval, 8)
+		];
+		this.config = Uint8Array.from([
+			9,
+			2,
+			...le16(9 + body.length),
+			2,
+			1,
+			0,
+			128,
+			50,
+			...body
+		]);
+		this.bos = ss ? Uint8Array.from([
+			5,
+			15,
+			...le16(22),
+			2,
+			7,
+			16,
+			2,
+			0,
+			0,
+			0,
+			0,
+			10,
+			16,
+			3,
+			0,
+			...le16(14),
+			1,
+			0,
+			0,
+			0
+		]) : void 0;
+	}
+	#call(op, ...args) {
+		this.calls.push({
+			at: performance.now(),
+			op,
+			args
+		});
+	}
+	callsOf(op) {
+		return this.calls.filter((c) => c.op === op);
+	}
+	interrupt(data) {
+		this.#intr.push(typeof data === "string" ? new TextEncoder().encode(data) : data.slice());
+		this.#pump(130);
+	}
+	stall(address) {
+		this.halted.add(address);
+		const rs = this.#readers.get(address) ?? [];
+		this.#readers.set(address, []);
+		for (const r of rs) r.resolve({ status: "stall" });
+	}
+	failNext(address, name = "NetworkError") {
+		this.#fail.set(address, name);
+	}
+	pendingReads(address) {
+		return this.#readers.get(address)?.length ?? 0;
+	}
+	unplug() {
+		this.#gone = true;
+		this.opened = false;
+		this.#abort("NotFoundError", "the device was disconnected");
+		for (const l of this.#lost) try {
+			l();
+		} catch {}
+	}
+	listen(lost) {
+		this.#lost.add(lost);
+		return () => this.#lost.delete(lost);
+	}
+	#abort(name, message, only) {
+		for (const [addr, rs] of this.#readers) {
+			if (only && !only(addr)) continue;
+			this.#readers.set(addr, []);
+			for (const r of rs) r.reject(new FakeError(name, message));
+		}
+	}
+	#check() {
+		if (this.#gone) throw new FakeError("NotFoundError", "the device was disconnected");
+		if (!this.opened) throw new FakeError("InvalidStateError", "the device must be opened first");
+	}
+	#endpoint(address) {
+		this.#check();
+		const d = this.#eps.get(address);
+		if (!d || this.configuration !== 1 || !d.alts.includes(this.alts.get(d.iface) ?? 0)) throw new FakeError("NotFoundError", `endpoint 0x${address.toString(16)} is not part of a claimed and selected alternate interface`);
+		if (!this.claimed.has(d.iface)) throw new FakeError("InvalidStateError", `interface ${d.iface} is not claimed`);
+		const f = this.#fail.get(address);
+		if (f) {
+			this.#fail.delete(address);
+			throw new FakeError(f, `${f} (injected)`);
+		}
+		return d;
+	}
+	async open() {
+		this.#call("open");
+		if (this.#gone) throw new FakeError("NotFoundError", "the device was disconnected");
+		this.opened = true;
+	}
+	async close() {
+		this.#call("close");
+		this.opened = false;
+		this.claimed.clear();
+		this.#abort("AbortError", "the device was closed");
+	}
+	async reset() {
+		this.#call("reset");
+		this.#check();
+		this.resets++;
+		this.halted.clear();
+		this.#loop = [];
+		this.#intr = [];
+		this.#abort("AbortError", "the device was reset");
+	}
+	async selectConfiguration(value) {
+		this.#call("selectConfiguration", value);
+		this.#check();
+		if (value !== 1) throw new FakeError("NotFoundError", `no configuration ${value}`);
+		if (this.configuration === value) return;
+		this.configuration = value;
+		this.alts.clear();
+		this.claimed.clear();
+		this.#abort("AbortError", "the configuration changed");
+	}
+	async claimInterface(n) {
+		this.#call("claimInterface", n);
+		this.#check();
+		if (this.configuration !== 1 || n !== 0 && n !== 1) throw new FakeError("NotFoundError", `no interface ${n}`);
+		if (n === 1) throw new FakeError("SecurityError", "the interface implements a protected class");
+		this.claimed.add(n);
+	}
+	async releaseInterface(n) {
+		this.#call("releaseInterface", n);
+		this.#check();
+		this.claimed.delete(n);
+	}
+	async selectAlternateInterface(n, alt) {
+		this.#call("selectAlternateInterface", n, alt);
+		this.#check();
+		if (!this.claimed.has(n)) throw new FakeError("InvalidStateError", `interface ${n} is not claimed`);
+		if (n !== 0 || alt !== 0 && alt !== 1) throw new FakeError("NotFoundError", `no alternate setting ${alt}`);
+		this.alts.set(n, alt);
+		this.#abort("AbortError", "the alternate setting changed", (a) => this.#eps.get(a)?.iface === n);
+	}
+	async clearHalt(direction, endpoint) {
+		this.#call("clearHalt", direction, endpoint);
+		this.#endpoint(endpoint | (direction === "in" ? 128 : 0));
+		this.halted.delete(endpoint | (direction === "in" ? 128 : 0));
+	}
+	async controlTransferIn(setup, length) {
+		this.#call("controlTransferIn", { ...setup }, length);
+		this.#check();
+		const reply = (d) => ({
+			status: d.length > length ? "babble" : "ok",
+			data: d.slice(0, length)
+		});
+		if (setup.requestType === "standard" && setup.recipient === "device") {
+			if (setup.request === 6) {
+				const type = setup.value >> 8, index = setup.value & 255;
+				if (type === 1) return reply(this.device.subarray(0, length));
+				if (type === 2 && index === 0) return reply(this.config.subarray(0, length));
+				if (type === 3) {
+					const s = [
+						Uint8Array.of(4, 3, 9, 4),
+						strDesc("unkernel"),
+						strDesc("kwusb test device"),
+						strDesc(this.info.serialNumber ?? "")
+					][index];
+					return s ? reply(s.subarray(0, length)) : { status: "stall" };
+				}
+				if (type === 15 && this.bos) return reply(this.bos.subarray(0, length));
+				if (type === 6 && this.speed === "high") return reply(Uint8Array.from([
+					10,
+					6,
+					0,
+					2,
+					0,
+					0,
+					0,
+					64,
+					1,
+					0
+				]).subarray(0, length));
+				return { status: "stall" };
+			}
+			if (setup.request === 0) return reply(Uint8Array.of(1, 0).subarray(0, length));
+			return { status: "stall" };
+		}
+		if (setup.requestType === "vendor" && setup.recipient === "device" && setup.request === 1) return reply(this.controlBuffer.subarray(0, length));
+		this.#recipient(setup);
+		return { status: "stall" };
+	}
+	async controlTransferOut(setup, data) {
+		this.#call("controlTransferOut", { ...setup }, data?.slice());
+		this.#check();
+		const n = data?.length ?? 0;
+		if (setup.requestType === "vendor" && setup.recipient === "device") {
+			if (setup.request === 2) {
+				this.controlBuffer = (data ?? /* @__PURE__ */ new Uint8Array(0)).slice();
+				return {
+					status: "ok",
+					bytesWritten: n
+				};
+			}
+			if (setup.request === 3) {
+				this.stall(setup.value & 255);
+				return {
+					status: "ok",
+					bytesWritten: n
+				};
+			}
+			if (setup.request === 5) {
+				this.interrupt(data ?? /* @__PURE__ */ new Uint8Array(0));
+				return {
+					status: "ok",
+					bytesWritten: n
+				};
+			}
+		}
+		this.#recipient(setup);
+		return {
+			status: "stall",
+			bytesWritten: 0
+		};
+	}
+	#recipient(setup) {
+		if (setup.recipient === "interface") {
+			const n = setup.index & 255;
+			if (n === 1) throw new FakeError("SecurityError", "the interface implements a protected class");
+			if (!this.claimed.has(n)) throw new FakeError("InvalidStateError", `interface ${n} is not claimed`);
+		} else if (setup.recipient === "endpoint") this.#endpoint(setup.index & 255);
+	}
+	transferIn(endpoint, length) {
+		const addr = endpoint | 128;
+		this.#call("transferIn", endpoint, length);
+		try {
+			this.#endpoint(addr);
+		} catch (e) {
+			return Promise.reject(e);
+		}
+		if (addr !== 129 && addr !== 130) return Promise.reject(new FakeError("InvalidAccessError", `0x${addr.toString(16)} is not a bulk or interrupt endpoint`));
+		if (this.halted.has(addr)) return Promise.resolve({ status: "stall" });
+		return new Promise((resolve, reject) => {
+			let rs = this.#readers.get(addr);
+			if (!rs) this.#readers.set(addr, rs = []);
+			rs.push({
+				length,
+				resolve,
+				reject
+			});
+			this.#pump(addr);
+		});
+	}
+	#pump(addr) {
+		const rs = this.#readers.get(addr);
+		const q = addr === 129 ? this.#loop : this.#intr;
+		const maxp = this.#eps.get(addr).maxPacket;
+		while (rs?.length && q.length) {
+			const r = rs.shift();
+			const c = q[0];
+			if (c.length <= r.length) {
+				q.shift();
+				r.resolve({
+					status: "ok",
+					data: c
+				});
+			} else {
+				q[0] = c.subarray(r.length);
+				r.resolve({
+					status: r.length % maxp === 0 ? "ok" : "babble",
+					data: c.subarray(0, r.length)
+				});
+			}
+		}
+	}
+	async transferOut(endpoint, data) {
+		this.#call("transferOut", endpoint, data.length);
+		this.#endpoint(endpoint);
+		if (endpoint !== 1) throw new FakeError("InvalidAccessError", `0x${endpoint.toString(16)} is not an OUT endpoint`);
+		if (this.halted.has(endpoint)) return {
+			status: "stall",
+			bytesWritten: 0
+		};
+		this.#loop.push(data.slice());
+		this.looped += data.length;
+		this.#pump(129);
+		return {
+			status: "ok",
+			bytesWritten: data.length
+		};
+	}
+	async isochronousTransferIn(endpoint, packetLengths) {
+		this.#call("isochronousTransferIn", endpoint, packetLengths.slice());
+		this.#endpoint(endpoint | 128);
+		if ((endpoint | 128) !== 131) throw new FakeError("InvalidAccessError", "not an isochronous endpoint");
+		const maxp = this.#eps.get(131).maxPacket;
+		await new Promise((r) => setTimeout(r, 1));
+		return { packets: packetLengths.map((len) => {
+			const seq = this.#isoSeq++;
+			const n = Math.min(len, maxp, 16);
+			const data = new Uint8Array(n);
+			for (let i = 0; i < n; i++) data[i] = seq + i & 255;
+			return {
+				status: len < n ? "babble" : "ok",
+				data
+			};
+		}) };
+	}
+	async isochronousTransferOut(endpoint, _data, packetLengths) {
+		this.#call("isochronousTransferOut", endpoint, packetLengths.slice());
+		this.#endpoint(endpoint);
+		throw new FakeError("InvalidAccessError", "the device has no isochronous OUT endpoint");
+	}
+};
 const WASI_MODULES = ["wasi_snapshot_preview1", "wasi_unstable"];
 const WASI_THREAD_SPAWN = {
 	module: "wasi",
@@ -23191,6 +32583,71 @@ function formatTable(features) {
 	}
 	return out;
 }
+const texel = /* @__PURE__ */ new Map();
+texel.set(122, 1);
+for (const vk of [
+	9,
+	10,
+	13,
+	14,
+	16,
+	17,
+	20,
+	21,
+	37,
+	38,
+	41,
+	42,
+	44,
+	51,
+	52,
+	55,
+	56,
+	64,
+	68,
+	70,
+	71,
+	74,
+	75,
+	76,
+	77,
+	78,
+	81,
+	82,
+	83,
+	91,
+	92,
+	95,
+	96,
+	97,
+	100,
+	101,
+	102,
+	103,
+	104,
+	105,
+	106,
+	107,
+	108,
+	109
+]) texel.set(vk, 3);
+texel.set(98, 7);
+texel.set(99, 7);
+function texelFormat(vk) {
+	const caps = texel.get(vk);
+	return caps ? {
+		caps,
+		size: table.get(vk).bpb
+	} : void 0;
+}
+function texelTable(maxStorageBufferBindingSize) {
+	const formats = {};
+	for (const [vk, caps] of texel) formats[vk] = caps;
+	return {
+		formats,
+		maxElements: Math.max(65536, Math.floor((Math.min(maxStorageBufferBindingSize, 2 ** 32) - 256) / 16))
+	};
+}
 function hasDepth(tex) {
 	return tex.startsWith("depth");
 }
@@ -23314,6 +32771,13 @@ function reinterpret(v, to) {
 	const i = new Int32Array(b);
 	for (let k = 0; k < 4; k++) src[k] = (v[k] ?? 0) >>> 0;
 	return to === "u" ? [...src] : to === "i" ? [...i] : [...f];
+}
+function blockAlign(n, b) {
+	return b > 1 ? Math.ceil(n / b) * b : n;
+}
+function levelBlocks(img, mip) {
+	const info = img.info || {};
+	return [blockAlign(Math.max(1, Math.floor(img.width / 2 ** mip)), info.bw || 1), blockAlign(Math.max(1, Math.floor(img.height / 2 ** mip)), info.bh || 1)];
 }
 function depthClearOf(v) {
 	const d = v?.depthStencil ?? v ?? {};
@@ -23474,6 +32938,7 @@ var Exec = class {
 				break;
 			}
 		}
+		this.prepareFans();
 		this.pass = this.enc.beginRenderPass(desc);
 		this.passKind = "render";
 		this.bound = {
@@ -23645,11 +33110,33 @@ var Exec = class {
 	}
 	activeQuery;
 	byteScratch;
-	byteCopy(src, so, dst, dO, size) {
+	params(words, counted) {
+		const bytes = new Uint8Array(words.buffer, words.byteOffset, words.byteLength);
+		if (counted) return {
+			buf: this.up.buf,
+			offset: this.up.alloc(bytes, ALIGN),
+			size: bytes.length
+		};
+		const buf = this.dev.createBuffer({
+			size: alignUp(bytes.length, 16),
+			usage: BU.UNIFORM,
+			mappedAtCreation: true,
+			label: "kwvk helper parameters"
+		});
+		new Uint8Array(buf.getMappedRange()).set(bytes);
+		buf.unmap();
+		this.scratch.push(buf);
+		return {
+			buf,
+			offset: 0,
+			size: bytes.length
+		};
+	}
+	byteCopy(src, so, dst, dO, size, counted = true) {
 		if (!size) return;
-		const a0 = so & -4;
-		const a1 = Math.min(so + size + 3 & -4, src.size);
-		const need = Math.max(256, a1 - a0 + 3 & -4);
+		const a0 = alignDown(so, 4);
+		const a1 = Math.min(alignUp(so + size, 4), src.size);
+		const need = Math.max(256, alignUp(a1 - a0, 4));
 		if (!this.byteScratch || this.byteScratch.size < need) {
 			this.byteScratch = this.dev.createBuffer({
 				size: need,
@@ -23661,12 +33148,12 @@ var Exec = class {
 		const scratch = this.byteScratch;
 		this.enc.copyBufferToBuffer(src, a0, scratch, 0, a1 - a0);
 		const h = byteCopyPipeline(this.c);
-		const off = this.up.alloc(new Uint8Array(new Uint32Array([
+		const pb = this.params(new Uint32Array([
 			so - a0,
 			dO,
 			size,
 			0
-		]).buffer), ALIGN);
+		]), counted);
 		const bg = this.dev.createBindGroup({
 			layout: h.bgl,
 			entries: [
@@ -23681,14 +33168,14 @@ var Exec = class {
 				{
 					binding: 2,
 					resource: {
-						buffer: this.up.buf,
-						offset: off,
-						size: 16
+						buffer: pb.buf,
+						offset: pb.offset,
+						size: pb.size
 					}
 				}
 			]
 		});
-		const words = (dO + size + 3 >> 2) - (dO >> 2);
+		const words = Math.ceil((dO + size) / 4) - Math.floor(dO / 4);
 		const pass = this.enc.beginComputePass({ label: "kwvk byte copy" });
 		pass.setPipeline(h.pipeline);
 		pass.setBindGroup(0, bg);
@@ -23711,6 +33198,116 @@ var Exec = class {
 			p,
 			q
 		};
+	}
+	fanLists = /* @__PURE__ */ new Map();
+	prepareFans() {
+		this.fanLists.clear();
+		let p = this.gfx.pipeline;
+		let ext = this.ext;
+		let ib = this.ib;
+		const jobs = [];
+		for (let i = this.index + 1; i < this.cmds.length; i++) {
+			const k = this.cmds[i];
+			const kc = k?.c;
+			if (typeof kc !== "string" || kc === "vkCmdEndRenderPass" || kc === "vkCmdEndRenderPass2" || kc === "vkCmdEndRendering" || kc === "vkCmdNextSubpass" || kc === "vkCmdNextSubpass2") break;
+			if (kc === "vkCmdBindPipeline") {
+				const o = this.c.objs.get(k.pipeline);
+				if (o?.t === "pipeline" && o.kind !== "compute") p = o;
+			} else if (kc === "vkCmdSetPrimitiveTopology") ext = {
+				...ext,
+				topology: k.primitiveTopology
+			};
+			else if (kc === "vkCmdBindIndexBuffer") {
+				const b = this.c.objs.get(k.buffer);
+				ib = b?.t === "buffer" && (k.indexType === 0 || k.indexType === 1) ? {
+					buf: b.buf,
+					offset: k.offset || 0,
+					format: k.indexType === 0 ? "uint16" : "uint32"
+				} : void 0;
+			} else if (kc === "vkCmdDrawIndexed" && p && ib && (effectiveExt(p, ext).topology ?? p.topology) === 5) {
+				const count = k.indexCount;
+				const first = k.firstIndex || 0;
+				if (!(Number.isInteger(count) && count >= 3 && count <= 1 << 24 && Number.isInteger(first) && first >= 0)) continue;
+				jobs.push({
+					i,
+					ib,
+					first,
+					count,
+					restart: !!p.msg?.inputAssemblyState?.primitiveRestartEnable
+				});
+			}
+		}
+		if (!jobs.length) return;
+		let total = 0;
+		const at = jobs.map((j) => {
+			const o = total;
+			total += alignUp(3 * (j.count - 2) * 4, ALIGN);
+			return o;
+		});
+		const out = this.dev.createBuffer({
+			size: total,
+			usage: BU.INDEX | BU.STORAGE,
+			label: "kwvk fan lists"
+		});
+		this.scratch.push(out);
+		const h = fanPipeline(this.c);
+		const pass = this.enc.beginComputePass({ label: "kwvk fan lists" });
+		pass.setPipeline(h.pipeline);
+		jobs.forEach((j, n) => {
+			const isz = j.ib.format === "uint16" ? 2 : 4;
+			const start = j.ib.offset + j.first * isz;
+			const base = alignDown(start, ALIGN);
+			const size = Math.min(alignUp(start - base + j.count * isz, 4), j.ib.buf.size - base);
+			if (!(size > 0)) return;
+			const pb = this.params(new Uint32Array([
+				start - base,
+				j.count,
+				isz,
+				j.restart ? 1 : 0,
+				size >> 2,
+				0,
+				0,
+				0
+			]), false);
+			const bg = this.dev.createBindGroup({
+				layout: h.bgl,
+				entries: [
+					{
+						binding: 0,
+						resource: {
+							buffer: j.ib.buf,
+							offset: base,
+							size
+						}
+					},
+					{
+						binding: 1,
+						resource: {
+							buffer: out,
+							offset: at[n],
+							size: 3 * (j.count - 2) * 4
+						}
+					},
+					{
+						binding: 2,
+						resource: {
+							buffer: pb.buf,
+							offset: pb.offset,
+							size: pb.size
+						}
+					}
+				]
+			});
+			pass.setBindGroup(0, bg);
+			pass.dispatchWorkgroups(1);
+			this.fanLists.set(j.i, {
+				ib: j.ib,
+				buf: out,
+				offset: at[n],
+				count: 3 * (j.count - 2)
+			});
+		});
+		pass.end();
 	}
 	fanIndices(n) {
 		const c = this.c;
@@ -23824,13 +33421,16 @@ var Exec = class {
 		return pass;
 	}
 	aliasScratch = [];
+	backs = [];
 	aliasFix(layout, st) {
 		const ents = [];
+		const lim = this.dev.limits || {};
 		layout.sets.forEach((slot, s) => {
 			const set = st.sets[s];
 			if (!set) return;
 			for (const e of slot.entries) {
-				if (!e.buffer || e.buffer.type === "uniform") continue;
+				if (!e.buffer || e.kwTexel === "params") continue;
+				const uniform = e.buffer.type === "uniform";
 				const [vkb, el] = slot.src.get(e.binding) || [e.binding >> 1, 0];
 				const d = set.desc.get(dkey(vkb, el));
 				if (!d) continue;
@@ -23846,44 +33446,65 @@ var Exec = class {
 					});
 					continue;
 				}
-				const size = Math.min((isWhole(d.range) ? b.size - d.offset : d.range) + 3 & -4, b.buf.size - d.offset);
+				const mis = d.offset % ((uniform ? lim.minUniformBufferOffsetAlignment : lim.minStorageBufferOffsetAlignment) || 256) !== 0;
+				if (uniform && !mis) continue;
+				const range = Math.min(isWhole(d.range) ? b.size - d.offset : d.range, b.size - d.offset);
+				const size = Math.min(alignUp(range, uniform ? 16 : 4), b.buf.size - d.offset);
 				ents.push({
 					s,
 					binding: e.binding,
 					ro: !!e.kwRO,
 					kept: e.buffer.type === "read-only-storage",
 					w: e.buffer.type === "storage",
+					mis,
+					uniform,
 					buf: b.buf,
 					off: d.offset,
-					size
+					size,
+					range
 				});
 			}
 		});
 		let over;
 		let n = 0;
 		for (const a of ents) {
-			if (!a.ro && !a.kept) continue;
-			if (!(a.kept ? ents.some((x) => x.w && x.buf === a.buf) : ents.some((x) => x !== a && !x.dyn && x.buf === a.buf && x.off < a.off + a.size && a.off < x.off + x.size))) continue;
+			if (!a.ro && !a.kept && !a.mis) continue;
+			if (!(a.mis || (a.kept ? ents.some((x) => x.w && x.buf === a.buf) : ents.some((x) => x !== a && !x.dyn && x.buf === a.buf && x.off < a.off + a.size && a.off < x.off + x.size)))) continue;
+			if (!(a.size > 0)) throw new Error(`buffer binding at offset ${a.off} past the end of its buffer`);
 			if (this.passKind === "compute") this.endPass();
+			const bsize = alignUp(a.size, a.uniform ? 16 : 4);
 			let sc = this.aliasScratch[n];
-			if (!sc || sc.size < a.size) {
+			if (!sc || sc.size < bsize) {
 				sc = this.dev.createBuffer({
-					size: Math.max(a.size, 256),
-					usage: BU.STORAGE | BU.COPY_DST,
+					size: Math.max(bsize, 256),
+					usage: BU.STORAGE | BU.UNIFORM | BU.COPY_SRC | BU.COPY_DST,
 					label: "kwvk alias scratch"
 				});
 				this.aliasScratch[n] = sc;
 				this.scratch.push(sc);
 			}
 			n++;
-			this.enc.copyBufferToBuffer(a.buf, a.off, sc, 0, a.size);
+			if (a.off % 4) this.byteCopy(a.buf, a.off, sc, 0, a.size, false);
+			else this.enc.copyBufferToBuffer(a.buf, a.off, sc, 0, a.size);
+			if (a.mis && a.w && a.range > 0) this.backs.push({
+				sc,
+				buf: a.buf,
+				off: a.off,
+				size: a.range
+			});
 			((over ||= /* @__PURE__ */ new Map()).get(a.s) || over.set(a.s, /* @__PURE__ */ new Map()).get(a.s)).set(a.binding, {
 				buf: sc,
-				size: a.size
+				size: bsize
 			});
 		}
 		if (over) this.bound.groups = [];
 		return over;
+	}
+	copyBack() {
+		if (!this.backs.length) return;
+		this.endPass();
+		for (const k of this.backs.splice(0)) if (k.off % 4 || k.size % 4) this.byteCopy(k.sc, 0, k.buf, k.off, k.size, false);
+		else this.enc.copyBufferToBuffer(k.sc, 0, k.buf, k.off, k.size);
 	}
 	outside() {
 		if (this.passKind === "compute") this.endPass();
@@ -23904,13 +33525,14 @@ var Exec = class {
 			y: 0,
 			z: 0
 		};
-		const w = ext.width;
-		const h = ext.height;
+		const w = blockAlign(ext.width, info.bw);
+		const h = blockAlign(ext.height, info.bh);
 		const d = img.is3D ? ext.depth || 1 : sub.layerCount || 1;
 		const z0 = img.is3D ? off.z || 0 : sub.baseArrayLayer || 0;
 		const rowLen = r.bufferRowLength || w;
 		const imgH = r.bufferImageHeight || h;
-		if (!(w >= 1 && h >= 1 && d >= 1 && w <= img.width && h <= img.height && d <= Math.max(img.layers, img.depth))) throw new Error(`copy extent ${w}x${h}x${d} out of range`);
+		const [lw, lh] = levelBlocks(img, sub.mipLevel || 0);
+		if (!(w >= 1 && h >= 1 && d >= 1 && w <= lw && h <= lh && d <= Math.max(img.layers, img.depth))) throw new Error(`copy extent ${w}x${h}x${d} out of range`);
 		const bytesPerRow = Math.ceil(rowLen / info.bw) * info.bpb;
 		const rowsPerImage = Math.ceil(imgH / info.bh);
 		let aspect = "all";
@@ -23953,6 +33575,63 @@ var Exec = class {
 			const y = row * info.bh;
 			copy(base + (k * rowsPerImage + row) * bytesPerRow, void 0, void 0, off.x || 0, (off.y || 0) + y, z0 + k, w, Math.min(info.bh, h - y), 1);
 		}
+	}
+	copyImg(s, d, r) {
+		const ss = r.srcSubresource || {};
+		const ds = r.dstSubresource || {};
+		const e = r.extent || {};
+		const si = s.info;
+		const di = d.info;
+		const bx = Math.ceil((e.width ?? 0) / si.bw);
+		const by = Math.ceil((e.height ?? 0) / si.bh);
+		const n = s.is3D ? e.depth || 1 : ss.layerCount || 1;
+		const src = {
+			texture: s.tex,
+			mipLevel: ss.mipLevel || 0,
+			origin: [
+				r.srcOffset?.x || 0,
+				r.srcOffset?.y || 0,
+				s.is3D ? r.srcOffset?.z || 0 : ss.baseArrayLayer || 0
+			]
+		};
+		const dst = {
+			texture: d.tex,
+			mipLevel: ds.mipLevel || 0,
+			origin: [
+				r.dstOffset?.x || 0,
+				r.dstOffset?.y || 0,
+				d.is3D ? r.dstOffset?.z || 0 : ds.baseArrayLayer || 0
+			]
+		};
+		const sSize = [
+			bx * si.bw,
+			by * si.bh,
+			n
+		];
+		if (s.format === d.format || srgbTwin(s.format) === d.format) {
+			this.enc.copyTextureToTexture(src, dst, sSize);
+			return;
+		}
+		if (hasDepth(s.format) || hasStencil(s.format) || hasDepth(d.format) || hasStencil(d.format) || si.bpb !== di.bpb || s.samples > 1) throw new Error(`vkCmdCopyImage from ${s.format} to ${d.format} is unsupported (not size-compatible, or depth/stencil or multisampled)`);
+		const bytesPerRow = alignUp(bx * si.bpb, 256);
+		const tmp = this.dev.createBuffer({
+			size: Math.max(4, bytesPerRow * by * n),
+			usage: BU.COPY_SRC | BU.COPY_DST,
+			label: "kwvk image copy"
+		});
+		this.scratch.push(tmp);
+		const layout = {
+			buffer: tmp,
+			offset: 0,
+			bytesPerRow,
+			rowsPerImage: by
+		};
+		this.enc.copyTextureToBuffer(src, layout, sSize);
+		this.enc.copyBufferToTexture(layout, dst, [
+			bx * di.bw,
+			by * di.bh,
+			n
+		]);
 	}
 	renderableView(img, mip, layer) {
 		return img.tex.createView({
@@ -24508,7 +34187,19 @@ var Exec = class {
 				break;
 			case "vkCmdDrawIndexed":
 				if ((k.vertexOffset || k.firstInstance) && this.gfx.pipeline?.usesBase) this.baseWarn();
-				if (this.fan()) this.c.log("kwvk: vkCmdDrawIndexed: indexed triangle fans are unsupported (drawn as lists)");
+				if (this.fan()) {
+					const f = this.fanLists.get(this.index);
+					const ib = this.ib;
+					if (f && ib && f.ib.buf === ib.buf && f.ib.offset === ib.offset && f.ib.format === ib.format) {
+						if (this.flushDraw(true, {
+							buf: f.buf,
+							offset: f.offset,
+							format: "uint32"
+						})) this.pass.drawIndexed(f.count, k.instanceCount ?? 1, 0, k.vertexOffset || 0, k.firstInstance || 0);
+						break;
+					}
+					if (k.indexCount >= 3) this.c.log("kwvk: vkCmdDrawIndexed: an indexed triangle fan not rewritten before its render pass (drawn as a list)");
+				}
 				if (this.flushDraw(true)) this.pass.drawIndexed(k.indexCount, k.instanceCount ?? 1, k.firstIndex || 0, k.vertexOffset || 0, k.firstInstance || 0);
 				break;
 			case "vkCmdDrawIndirect":
@@ -24516,8 +34207,10 @@ var Exec = class {
 				const indexed = k.c === "vkCmdDrawIndexedIndirect";
 				this.flushDraw(indexed);
 				const b = this.buffer(k.buffer).buf;
-				const stride = Math.max(4, k.stride || (indexed ? 20 : 16));
-				const n = Math.min(k.drawCount ?? 1, Math.floor((b.size - (k.offset || 0)) / stride) + 1);
+				const rec = indexed ? 20 : 16;
+				const stride = Math.max(4, k.stride || rec);
+				const n = Math.max(0, Math.min(k.drawCount ?? 1, Math.floor((b.size - (k.offset || 0) - rec) / stride) + 1));
+				if (this.fan()) this.c.log("kwvk: indirect draws of triangle fans are unsupported (drawn as lists)");
 				for (let i = 0; i < n; i++) if (indexed) this.pass.drawIndexedIndirect(b, (k.offset || 0) + i * stride);
 				else this.pass.drawIndirect(b, (k.offset || 0) + i * stride);
 				break;
@@ -24530,11 +34223,13 @@ var Exec = class {
 				];
 				const pass = this.flushDispatch();
 				if (!noGpu()) pass.dispatchWorkgroups((k.groupCountX ?? 1) * ds[0], (k.groupCountY ?? 1) * ds[1], (k.groupCountZ ?? 1) * ds[2]);
+				this.copyBack();
 				break;
 			}
 			case "vkCmdDispatchIndirect":
 				if (this.comp.pipeline?.stage?.res?.dispatchScale) throw new Error("vkCmdDispatchIndirect of a pipeline whose workgroup was split to fit the device (dispatchScale) is unsupported");
 				this.flushDispatch().dispatchWorkgroupsIndirect(this.buffer(k.buffer).buf, k.offset || 0);
+				this.copyBack();
 				break;
 			case "vkCmdCopyBuffer": {
 				this.outside();
@@ -24547,10 +34242,10 @@ var Exec = class {
 					const dO = r.dstOffset || 0;
 					const size = r.size;
 					if (!(so >= 0 && dO >= 0 && size >= 0 && so + size <= sb.size && dO + size <= db.size)) throw new Error("buffer copy out of range");
-					if (!((so | dO) & 3)) {
-						const head = size & -4;
+					if (!(so % 4) && !(dO % 4)) {
+						const head = alignDown(size, 4);
 						if (head) this.enc.copyBufferToBuffer(s, so, d, dO, head);
-						if (size & 3) this.byteCopy(s, so + head, d, dO + head, size & 3);
+						if (size % 4) this.byteCopy(s, so + head, d, dO + head, size % 4);
 					} else this.byteCopy(s, so, d, dO, size);
 				}
 				break;
@@ -24567,32 +34262,7 @@ var Exec = class {
 				this.outside();
 				const s = this.c.get(k.srcImage, "image");
 				const d = this.c.get(k.dstImage, "image");
-				for (const r of k.regions || []) {
-					const ss = r.srcSubresource || {};
-					const ds = r.dstSubresource || {};
-					const e = r.extent;
-					this.enc.copyTextureToTexture({
-						texture: s.tex,
-						mipLevel: ss.mipLevel || 0,
-						origin: [
-							r.srcOffset?.x || 0,
-							r.srcOffset?.y || 0,
-							s.is3D ? r.srcOffset?.z || 0 : ss.baseArrayLayer || 0
-						]
-					}, {
-						texture: d.tex,
-						mipLevel: ds.mipLevel || 0,
-						origin: [
-							r.dstOffset?.x || 0,
-							r.dstOffset?.y || 0,
-							d.is3D ? r.dstOffset?.z || 0 : ds.baseArrayLayer || 0
-						]
-					}, [
-						e.width,
-						e.height,
-						s.is3D ? e.depth || 1 : ss.layerCount || 1
-					]);
-				}
+				for (const r of k.regions || []) this.copyImg(s, d, r);
 				break;
 			}
 			case "vkCmdBlitImage":
@@ -24628,7 +34298,7 @@ var Exec = class {
 				this.outside();
 				const b = this.buffer(k.dstBuffer);
 				const off = k.dstOffset || 0;
-				const size = isWhole(k.size) ? b.size - off & -4 : k.size;
+				const size = isWhole(k.size) ? alignDown(b.size - off, 4) : k.size;
 				if (!(off >= 0 && size >= 0 && off + size <= b.buf.size)) throw new Error("fill out of range");
 				if (!k.data) this.enc.clearBuffer(b.buf, off, size);
 				else {
@@ -24722,6 +34392,76 @@ function nopPipeline(c) {
 		}
 	});
 	c.r.helpers.set("nop", h);
+	return h;
+}
+function fanPipeline(c) {
+	let h = c.r.helpers.get("fanlists");
+	if (h) return h;
+	const dev = c.dev;
+	const module = dev.createShaderModule({
+		code: `
+struct P { start: u32, count: u32, isz: u32, restart: u32, words: u32, pad0: u32, pad1: u32, pad2: u32 }
+@group(0) @binding(0) var<storage, read> src: array<u32>;
+@group(0) @binding(1) var<storage, read_write> dst: array<u32>;
+@group(0) @binding(2) var<uniform> p: P;
+fn index(k: u32) -> u32 {
+	let b = p.start + k * p.isz;
+	let w = b >> 2u;
+	if (w >= p.words) { return 0u; }
+	if (p.isz == 2u) { return (src[w] >> ((b & 2u) * 8u)) & 0xffffu; }
+	return src[w];
+}
+@compute @workgroup_size(1) fn main() {
+	let rv = select(0xffffffffu, 0xffffu, p.isz == 2u);
+	var o = 0u;
+	var have = 0u;
+	var first = 0u;
+	var prev = 0u;
+	for (var k = 0u; k < p.count; k++) {
+		let v = index(k);
+		if (p.restart != 0u && v == rv) { have = 0u; continue; }
+		if (have == 0u) { first = v; }
+		if (have >= 2u) {
+			dst[o] = first;
+			dst[o + 1u] = prev;
+			dst[o + 2u] = v;
+			o += 3u;
+		}
+		prev = v;
+		have += 1u;
+	}
+	for (; o < 3u * (p.count - 2u); o++) { dst[o] = first; }
+}`,
+		label: "kwvk fan lists"
+	});
+	const bgl = dev.createBindGroupLayout({ entries: [
+		{
+			binding: 0,
+			visibility: 4,
+			buffer: { type: "read-only-storage" }
+		},
+		{
+			binding: 1,
+			visibility: 4,
+			buffer: { type: "storage" }
+		},
+		{
+			binding: 2,
+			visibility: 4,
+			buffer: { type: "uniform" }
+		}
+	] });
+	h = {
+		pipeline: dev.createComputePipeline({
+			layout: dev.createPipelineLayout({ bindGroupLayouts: [bgl] }),
+			compute: {
+				module,
+				entryPoint: "main"
+			}
+		}),
+		bgl
+	};
+	c.r.helpers.set("fanlists", h);
 	return h;
 }
 function byteCopyPipeline(c) {
@@ -25003,6 +34743,12 @@ const UNUSED = 4294967295;
 function isWhole(v) {
 	return v === void 0 || v === null || v < 0 || v >= 2 ** 52;
 }
+function alignUp(v, a) {
+	return Math.ceil(v / a) * a;
+}
+function alignDown(v, a) {
+	return v - v % a;
+}
 const COMPARE = [
 	"never",
 	"less",
@@ -25068,7 +34814,7 @@ const CREATE_OPS = /* @__PURE__ */ new Set([
 	"vkCreateBufferView",
 	"vkAllocateDescriptorSets"
 ]);
-const UNUSABLE = /texel buffers|_1d_array/;
+const UNUSABLE = /_1d_array/;
 function noGpu() {
 	return globalThis.KWVK_NO_GPU === true;
 }
@@ -25577,6 +35323,7 @@ var Conn = class {
 			if (o.set) this.r.gpuDestroy(o.set);
 			this.r.gpuDestroy(o.results);
 		}
+		if (o.t === "bufferView") this.r.gpuDestroy(o.params);
 	}
 	viewFor(v, use, sampleType, dimension) {
 		const key = `${use}:${sampleType || ""}:${dimension || ""}`;
@@ -25742,6 +35489,24 @@ var Conn = class {
 			pushGroup = sets.length;
 			groups.push(this.pushBGL);
 		}
+		if (sets.some((s) => s.entries.some((e) => e.kwTexel))) {
+			const l = this.dev.limits || {};
+			for (const [bit, stage] of [
+				[SS.VERTEX, "vertex"],
+				[SS.FRAGMENT, "fragment"],
+				[SS.COMPUTE, "compute"]
+			]) {
+				let storage = 0, uniform = pushSize > 0 ? 1 : 0, texels = 0;
+				for (const s of sets) for (const e of s.entries) {
+					if (!(e.visibility & bit) || !e.buffer) continue;
+					if (e.buffer.type === "uniform") uniform++;
+					else storage++;
+					if (e.kwTexel === "data") texels++;
+				}
+				const sl = l.maxStorageBuffersPerShaderStage ?? 8, ul = l.maxUniformBuffersPerShaderStage ?? 12;
+				if (storage > sl || uniform > ul) throw new Error(`the ${stage} stage needs ${storage} storage and ${uniform} uniform buffers, ${texels} texel buffers taking one of each, over the device's maxStorageBuffersPerShaderStage (${sl}) or maxUniformBuffersPerShaderStage (${ul})`);
+			}
+		}
 		const layout = this.dev.createPipelineLayout({ bindGroupLayouts: groups });
 		const hasFloatTex = sets.some((s) => s.entries.some((e) => e.texture?.sampleType === "float"));
 		const hasStorageTex = sets.some((s) => s.entries.some((e) => e.storageTexture));
@@ -25755,11 +35520,15 @@ var Conn = class {
 		};
 	}
 	placeholders = /* @__PURE__ */ new Map();
-	unwrittenBufs = /* @__PURE__ */ new Map();
-	placeholderBindGroup(s, slot) {
-		let bg = this.placeholders.get(slot.key);
-		if (bg) return bg;
-		this.log(`kwvk: descriptor set ${s} not bound but declared by the pipeline's shaders: placeholder resources bound`);
+	unwritten = /* @__PURE__ */ new Map();
+	placeholderResource(e) {
+		if (e.buffer) return { buffer: this.dev.createBuffer({
+			size: 65536,
+			usage: BU.STORAGE | BU.UNIFORM,
+			label: "kwvk placeholder buffer"
+		}) };
+		if (e.sampler) return this.dev.createSampler(e.sampler.type === "comparison" ? { compare: "less" } : {});
+		const t = e.texture || e.storageTexture;
 		const formats = {
 			float: "rgba8unorm",
 			"unfilterable-float": "r32float",
@@ -25767,40 +35536,29 @@ var Conn = class {
 			sint: "r32sint",
 			depth: "depth32float"
 		};
-		const entries = [];
-		for (const e of slot.entries) if (e.buffer) {
-			const buf = this.dev.createBuffer({
-				size: 65536,
-				usage: 192
-			});
-			entries.push({
-				binding: e.binding,
-				resource: { buffer: buf }
-			});
-		} else if (e.sampler) entries.push({
+		const dim = t.viewDimension || "2d";
+		const layers = dim === "cube" || dim === "cube-array" ? 6 : 1;
+		return this.dev.createTexture({
+			size: [
+				1,
+				1,
+				layers
+			],
+			dimension: dim === "1d" ? "1d" : dim === "3d" ? "3d" : "2d",
+			format: e.texture ? formats[t.sampleType] || "rgba8unorm" : t.format,
+			sampleCount: e.texture?.multisampled ? 4 : 1,
+			usage: e.texture ? e.texture.multisampled ? TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT : TU.TEXTURE_BINDING : TU.STORAGE_BINDING,
+			label: "kwvk placeholder texture"
+		}).createView({ dimension: dim });
+	}
+	placeholderBindGroup(s, slot) {
+		let bg = this.placeholders.get(slot.key);
+		if (bg) return bg;
+		this.log(`kwvk: descriptor set ${s} not bound but declared by the pipeline's shaders: placeholder resources bound`);
+		const entries = slot.entries.map((e) => ({
 			binding: e.binding,
-			resource: this.dev.createSampler(e.sampler.type === "comparison" ? { compare: "less" } : {})
-		});
-		else if (e.texture || e.storageTexture) {
-			const t = e.texture || e.storageTexture;
-			const dim = t.viewDimension || "2d";
-			const layers = dim === "cube" || dim === "cube-array" ? 6 : 1;
-			const tex = this.dev.createTexture({
-				size: [
-					1,
-					1,
-					layers
-				],
-				dimension: dim === "1d" ? "1d" : dim === "3d" ? "3d" : "2d",
-				format: e.texture ? formats[t.sampleType] || "rgba8unorm" : t.format,
-				sampleCount: e.texture?.multisampled ? 4 : 1,
-				usage: e.texture ? e.texture.multisampled ? 20 : 4 : 8
-			});
-			entries.push({
-				binding: e.binding,
-				resource: tex.createView({ dimension: dim })
-			});
-		}
+			resource: this.placeholderResource(e)
+		}));
 		bg = this.dev.createBindGroup({
 			layout: slot.layout,
 			entries
@@ -25817,28 +35575,49 @@ var Conn = class {
 		for (const e of slot.entries) {
 			const [vkb, el] = slot.src.get(e.binding) || [e.binding >> 1, 0];
 			const d = set.desc.get(dkey(vkb, el));
-			if (!d && e.buffer) {
-				let ub = this.unwrittenBufs.get(e.binding);
-				if (!ub) {
-					if (!this.unwrittenBufs.size) this.log(`kwvk: set binding ${vkb}${el ? `[${el}]` : ""} not written: a placeholder buffer bound (logged once)`);
-					ub = this.dev.createBuffer({
-						size: 65536,
-						usage: BU.STORAGE | BU.UNIFORM,
-						label: "kwvk unwritten binding"
-					});
-					this.unwrittenBufs.set(e.binding, ub);
-				}
+			const immutable = e.sampler ? set.layout.bindings.get(vkb)?.immutable?.[el] : void 0;
+			if (!d && immutable) {
 				entries.push({
 					binding: e.binding,
-					resource: { buffer: ub }
+					resource: this.get(immutable, "sampler").gpu
 				});
 				continue;
 			}
-			if (!d) throw new Error(`set binding ${vkb}${el ? `[${el}]` : ""} not written`);
-			if (e.buffer) {
+			if (!d) {
+				const key = `${e.buffer || e.storageTexture ? e.binding : ""}:${JSON.stringify(e.buffer || e.sampler || e.texture || e.storageTexture)}:${e.buffer ? "b" : e.sampler ? "s" : e.texture ? "t" : "st"}`;
+				let res = this.unwritten.get(key);
+				if (!res) {
+					if (!this.unwritten.size) this.log(`kwvk: set binding ${vkb}${el ? `[${el}]` : ""} not written: a placeholder ${e.buffer ? "buffer" : e.sampler ? "sampler" : "texture"} bound (logged once)`);
+					res = this.placeholderResource(e);
+					this.unwritten.set(key, res);
+				}
+				entries.push({
+					binding: e.binding,
+					resource: res
+				});
+				continue;
+			}
+			if (e.kwTexel === "params") {
+				if (!d.view) throw new Error(`set binding ${vkb}${el ? `[${el}]` : ""}: the shader reads a texel buffer, the descriptor is not one`);
+				entries.push({
+					binding: e.binding,
+					resource: {
+						buffer: this.get(d.view, "bufferView").params,
+						offset: 0,
+						size: 16
+					}
+				});
+			} else if (e.buffer) {
+				if (e.kwTexel && !d.view) throw new Error(`set binding ${vkb}${el ? `[${el}]` : ""}: the shader reads a texel buffer, the descriptor is not one`);
 				const b = this.get(d.buffer, "buffer");
 				const size = isWhole(d.range) ? b.size - d.offset : d.range;
 				const sub = override?.get(e.binding);
+				const step = e.buffer.type === "uniform" ? 16 : 4;
+				if (!sub && !e.buffer.hasDynamicOffset) {
+					const name = e.buffer.type === "uniform" ? "minUniformBufferOffsetAlignment" : "minStorageBufferOffsetAlignment";
+					const al = this.dev.limits?.[name] || 256;
+					if (d.offset % al) throw new Error(`set binding ${vkb}${el ? `[${el}]` : ""} at offset ${d.offset}, not a multiple of ${name} (${al}): taken by compute dispatches only`);
+				}
 				if (sub) entries.push({
 					binding: e.binding,
 					resource: {
@@ -25852,7 +35631,7 @@ var Conn = class {
 					resource: {
 						buffer: b.buf,
 						offset: d.offset,
-						size: Math.min(size + 3 & -4, b.buf.size - d.offset)
+						size: Math.min(alignUp(size, step), b.buf.size - d.offset)
 					}
 				});
 			} else if (e.sampler) {
@@ -26253,6 +36032,7 @@ function entryFromReflection(b, stage, dsl) {
 		binding: b.wgslBinding,
 		visibility: stage
 	};
+	if (b.texel) e.kwTexel = b.texel;
 	const vkd = dsl.bindings.get(b.binding);
 	const dyn = vkd && (vkd.type === DT.UNIFORM_DYN || vkd.type === DT.STORAGE_DYN);
 	switch (b.kind) {
@@ -26298,6 +36078,17 @@ function entryFromReflection(b, stage, dsl) {
 		};
 	}
 	return e;
+}
+function texelDescriptor(c, viewId, type) {
+	const v = c.get(viewId, "bufferView");
+	const need = type === DT.STORAGE_TEXEL ? 2 : 1;
+	if (!(v.caps & need)) throw new Error(`buffer view ${viewId}: format ${v.format} is not a ${type === DT.STORAGE_TEXEL ? "storage" : "uniform"} texel buffer format here`);
+	return {
+		view: viewId,
+		buffer: v.buffer,
+		offset: v.bindOffset,
+		range: v.bindSize
+	};
 }
 function entriesFromVk(binding, d, visibility) {
 	const w = 2 * binding;
@@ -26414,6 +36205,7 @@ const handlers = {
 			limits,
 			features,
 			formats: formatTable(dev.features),
+			texelBuffers: texelTable(dev.limits.maxStorageBufferBindingSize),
 			subgroupSize: c.subgroupSize,
 			...c.token ? { external: { token: c.token } } : {}
 		} };
@@ -26444,7 +36236,12 @@ const handlers = {
 		for (const id of msg.ids || []) c.destroyOne(id);
 	},
 	vkCreateBuffer(c, msg) {
-		const size = Math.max(4, msg.size + 3 & -4);
+		if (!(msg.size >= 0)) throw new Error(`bad buffer size ${msg.size}`);
+		let size = Math.max(4, alignUp(msg.size, 4));
+		if ((msg.usage || 0) & 16 && msg.size > 0) {
+			const padded = Math.max(16, alignUp(msg.size, 16));
+			if (padded <= c.dev.limits.maxBufferSize) size = padded;
+		}
 		let usage = BU.COPY_SRC | BU.COPY_DST | BU.STORAGE;
 		const u = msg.usage || 0;
 		if (u & 16) usage |= BU.UNIFORM;
@@ -26452,8 +36249,6 @@ const handlers = {
 		if (u & 64) usage |= BU.INDEX;
 		if (u & 128) usage |= BU.VERTEX;
 		if (u & 256) usage |= BU.INDIRECT;
-		if (u & 8) usage |= BU.UNIFORM;
-		if (u & 4) usage |= BU.STORAGE;
 		if (!(size <= c.dev.limits.maxBufferSize)) throw new Error(`buffer size ${msg.size} over maxBufferSize`);
 		const buf = c.dev.createBuffer({
 			size,
@@ -26470,15 +36265,16 @@ const handlers = {
 	writeBuffer(c, msg, bin) {
 		const b = c.get(msg.buffer, "buffer");
 		const off = msg.offset || 0;
-		if (off & 3 || bin.length & 3) {
-			if (off & 3) throw new Error(`unaligned offset ${off}`);
+		if (off % 4 || bin.length & 3) {
+			if (off % 4) throw new Error(`unaligned offset ${off}`);
 			if (off + bin.length >= b.size) {
 				const p = new Uint8Array(bin.length + 3 & -4);
 				p.set(bin);
 				bin = p;
 			} else throw new Error(`unaligned size ${bin.length}`);
 		}
-		if (off + bin.length > b.buf.size) throw new Error(`write past the end (${off}+${bin.length} > ${b.buf.size})`);
+		const room = Math.min(alignUp(b.size, 4), b.buf.size);
+		if (off + bin.length > room) throw new Error(`write past the end (${off}+${bin.length} > ${room})`);
 		c.dev.queue.writeBuffer(b.buf, off, bin);
 		c.stats.bytesWritten += bin.length;
 	},
@@ -26487,8 +36283,8 @@ const handlers = {
 		const off = msg.offset || 0;
 		if (!(off >= 0 && off <= b.size)) throw new Error(`offset ${off} out of range`);
 		const size = Math.min(isWhole(msg.size) ? b.size - off : msg.size, b.size - off);
-		const start = off & -4;
-		const end = Math.min(off + size + 3 & -4, b.buf.size);
+		const start = alignDown(off, 4);
+		const end = Math.min(alignUp(off + size, 4), b.buf.size);
 		const len = Math.max(4, end - start);
 		const stage = c.dev.createBuffer({
 			size: len,
@@ -26608,15 +36404,12 @@ const handlers = {
 	},
 	vkCreateDescriptorSetLayout(c, msg) {
 		const bindings = /* @__PURE__ */ new Map();
-		for (const b of msg.bindings || []) {
-			if (b.descriptorType === DT.UNIFORM_TEXEL || b.descriptorType === DT.STORAGE_TEXEL) c.log("kwvk: vkCreateDescriptorSetLayout: texel buffers are unsupported");
-			bindings.set(b.binding, {
-				type: b.descriptorType,
-				count: b.descriptorCount ?? 1,
-				stages: b.stageFlags,
-				immutable: b.immutableSamplers
-			});
-		}
+		for (const b of msg.bindings || []) bindings.set(b.binding, {
+			type: b.descriptorType,
+			count: b.descriptorCount ?? 1,
+			stages: b.stageFlags,
+			immutable: b.immutableSamplers
+		});
 		const order = [...bindings.keys()].sort((a, b) => a - b);
 		const dynamic = [];
 		for (const b of order) {
@@ -26696,6 +36489,14 @@ const handlers = {
 					offset: info.offset || 0,
 					range: info.range
 				});
+				else if (w.texelBufferView?.length) {
+					if (!info) {
+						set.desc.delete(dkey(b, el));
+						el++;
+						continue;
+					}
+					Object.assign(d, texelDescriptor(c, info, w.descriptorType));
+				}
 				const k = dkey(b, el);
 				const prev = set.desc.get(k);
 				set.desc.set(k, prev && w.descriptorType === DT.SAMPLER ? {
@@ -26928,8 +36729,38 @@ const handlers = {
 		}) };
 	},
 	vkCreateBufferView(c, msg) {
-		c.log("kwvk: vkCreateBufferView: texel buffers are unsupported");
-		c.put(msg.id, { t: "bufferView" });
+		const b = c.get(msg.buffer, "buffer");
+		const tf = texelFormat(msg.format);
+		if (!tf) throw new Error(`format ${msg.format} is not a texel buffer format`);
+		const offset = msg.offset || 0;
+		if (!(offset >= 0 && offset < b.size)) throw new Error(`offset ${offset} past the buffer's ${b.size} bytes`);
+		const bytes = isWhole(msg.range) ? b.size - offset : Math.min(msg.range, b.size - offset);
+		const count = Math.floor(bytes / tf.size);
+		const bindOffset = alignDown(offset, c.dev.limits?.minStorageBufferOffsetAlignment || 256);
+		const bindSize = Math.max(4, Math.min(alignUp(offset + count * tf.size, 4), b.buf.size) - bindOffset);
+		const max = c.dev.limits?.maxStorageBufferBindingSize;
+		if (max && bindSize > max) throw new Error(`${count} elements (${bindSize} bytes bound) over maxStorageBufferBindingSize (${max})`);
+		const params = c.dev.createBuffer({
+			size: 16,
+			usage: BU.UNIFORM | BU.COPY_DST,
+			label: `kwvk buffer view ${msg.id}`
+		});
+		c.r.gpuCreated();
+		c.dev.queue.writeBuffer(params, 0, new Uint32Array([
+			msg.format,
+			offset - bindOffset,
+			count,
+			tf.size
+		]));
+		c.put(msg.id, {
+			t: "bufferView",
+			buffer: msg.buffer,
+			format: msg.format,
+			caps: tf.caps,
+			bindOffset,
+			bindSize,
+			params
+		});
 	},
 	vkQueueSubmit(c, msg) {
 		c.stats.submits++;
@@ -27057,32 +36888,35 @@ async function readTexture(c, img, mip, layer, w, h) {
 		size: stride * h,
 		usage: BU.MAP_READ | BU.COPY_DST
 	});
-	const e = c.dev.createCommandEncoder();
-	e.copyTextureToBuffer({
-		texture: img.tex,
-		mipLevel: mip,
-		origin: [
-			0,
-			0,
-			layer
-		]
-	}, {
-		buffer: stage,
-		bytesPerRow: stride,
-		rowsPerImage: h
-	}, [
-		w,
-		h,
-		1
-	]);
-	c.dev.queue.submit([e.finish()]);
-	await stage.mapAsync(MAP_READ);
-	const src = new Uint8Array(stage.getMappedRange());
-	const out = new Uint8Array(tight * h);
-	for (let y = 0; y < h; y++) out.set(src.subarray(y * stride, y * stride + tight), y * tight);
-	stage.unmap();
-	stage.destroy();
-	return out;
+	try {
+		const e = c.dev.createCommandEncoder();
+		e.copyTextureToBuffer({
+			texture: img.tex,
+			mipLevel: mip,
+			origin: [
+				0,
+				0,
+				layer
+			]
+		}, {
+			buffer: stage,
+			bytesPerRow: stride,
+			rowsPerImage: h
+		}, [
+			w,
+			h,
+			1
+		]);
+		c.dev.queue.submit([e.finish()]);
+		await stage.mapAsync(MAP_READ);
+		const src = new Uint8Array(stage.getMappedRange());
+		const out = new Uint8Array(tight * h);
+		for (let y = 0; y < h; y++) out.set(src.subarray(y * stride, y * stride + tight), y * tight);
+		stage.unmap();
+		return out;
+	} finally {
+		stage.destroy();
+	}
 }
 const TOPOLOGY = [
 	"point-list",
@@ -27394,7 +37228,8 @@ async function wasmBytes(src) {
 	return res;
 }
 async function loadVkShader(wasm) {
-	const module = await WebAssembly.compile(await wasmBytes(wasm));
+	const bytes = await wasmBytes(wasm);
+	const module = await WebAssembly.compile(await gunzipBytes(ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes)));
 	let ex = (await WebAssembly.instantiate(module, {})).exports;
 	const enc = new TextEncoder();
 	const dec = new TextDecoder();
@@ -27439,4 +37274,4 @@ async function loadVkShader(wasm) {
 		return r;
 	} };
 }
-export { ABS_MAX, ABS_X, ABS_Y, ANSI, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BU, BaseDisk, BootError, CMD_PORT, CommandError, Conn, ConsoleRouter, CowDisk, DEFAULT_DISPLAY_SIZE, DEFAULT_WISP_SERVERS, DEVICE_SPEC_VERSION, DOM_CODE_TO_LINUX, DRM_FORMATS, DT, Deframer, DisplayHost, DistroDisk, EV_ABS, EV_KEY, EV_REL, EV_SYN, FOURCC_XRGB8888, FS_DEFAULT_OWNER, F_DISCARD, F_FLUSH, F_RO, F_WRITE_ZEROES, FlushTracker, FsError, GL_FORWARDER, GL_PORT, GlHost, HOLD_CLOCK_LAG_MS, HTTP_MAX_HEADER_BYTES, HttpBase, IMPORTANT, INPUT_KEYBOARD, INPUT_MOUSE, INPUT_TABLET, IRQ_SYNC, InputHost, JitHost, KSTAMP, KWSPARSE_MAGIC, Kernel, KernelInstance, MUX, MemoryFs, MountError, NetStack, PROFILE_ANON, PROFILE_UNKNOWN, PtyError, REL_WHEEL, REL_X, REL_Y, SHM_PAGE_SIZE, SNAPSHOT_COMMIT_TIMEOUT_MS, SOUND_FORMAT_S16_LE, SOUND_FORMAT_U8, SS, ShmClient, ShmDevice, ShmError, ShmInPlace, ShmShareServer, SnapshotCommitError, SoundHost, SoundRingReader, SoundRingWriter, SparseBase, StreamHost, TTY_DETACH_TIMEOUT, TTY_FEATURE_CONNECT, TTY_FEATURE_DETACH, TTY_FEATURE_PIPES, TTY_FEATURE_USER, TTY_PORT, TTY_SIGNALS, TTY_VERSION, TU, TtyFrameParser, UNUSED, VA_PORT, VK_ERROR_FEATURE_NOT_PRESENT, VK_FEATURES, VK_MAX_FRAME, VK_MAX_OBJECTS, VK_PORT, VK_SUBGROUP_SIZE, VSOCK_GUEST_CID, VSOCK_HEADER_SIZE, VSOCK_HOST_CID, VaHost, VkDeviceLost, VkHost, VkRenderer, VkResultError, VsockDevice, VsockError, VsockHost, WASI_EXEC_PORT, WorkerKernel, ZERO_BLOCK, ZeroBase, attachPty, bundledBoot, checkJspi, checkSupport, computeVariant, connectGuest, convertPcm, coreDevices, createKernelOn, createSoundRing, decodeKwsparse, decodeSnapshot, decodeVsockHeader, dkey, domButtonToLinux, domCodeToLinux, download, effectiveExt, encodeKwsparse, encodeSnapshot, encodeTtyAttach, encodeTtyFrame, encodeTtyOpen, encodeTtyResize, encodeVsockPacket, execSubprocess, extendDevices, fetchOver, fetchRoutes, firstLine, formatProfile, fragmentInputs, frame, frame$1, frameToPpm, gunzipIfNeeded, gzipBlob, inlineShm, ip4$1 as ip4, ip4str, isDiskSpec, isNetSpec, isWhole, isZeroBlock, jitSimd, kwsparseHeader, loadBytes, loadKernelModule, loadVkShader, moduleIsMemory64, newStats, noGpu, pcmToFloat32, pipelineVariant, probeDistro, pruneDeadBindings, readDistroHeader, readKwsparse, readTexture, relinkVertexOutputs, serveWasiProgramsWith, sharedMemoryAvailable, smpKernelFromBundle, snapshotCpuMismatch, snapshotDeviceMismatch, snapshotDiskMismatch, spawnPty, spawnSubprocess, symbolizeProfile, vkDeviceDescriptor, wavHeader, wispBackend, xrgbToRgba };
+export { ABS_MAX, ABS_X, ABS_Y, ANSI, ATT_MTU, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BT_RX_WINDOW, BT_TX_WINDOW, BU, BaseDisk, BluetoothDevice, BluetoothHost, BootError, CAMERA_CODECS, CAMERA_FOURCC_H264, CAMERA_FOURCC_I420, CAMERA_FOURCC_NV12, CAMERA_FOURCC_YUYV, CAMERA_MAX_FRAME_BYTES, CAPTURE_MAX_S, CAPTURE_TARGET_S, CHUNK_CLOCK, CHUNK_QUEUE_BYTES, CHUNK_QUEUE_MAX, CMD_PORT, CameraChunkQueue, CameraFrameStore, CameraFramesReader, CameraFramesWriter, CameraHost, ChunkGate, ChunkRingReader, ChunkRingWriter, CommandError, Conn, ConsoleRouter, CowDisk, DEFAULT_DISPLAY_SIZE, DEVICE_SPEC_VERSION, DOM_CODE_TO_LINUX, DRM_FORMATS, DT, Deframer, DiskInUseError, DisplayHost, DistroDisk, EV_ABS, EV_KEY, EV_REL, EV_SYN, FAKE_LOOPBACK_CHAR, FAKE_LOOPBACK_SERVICE, FOURCC_XRGB8888, FS_DEFAULT_OWNER, F_DISCARD, F_FLUSH, F_RO, F_WRITE_ZEROES, FakeGattCentral, FakeSerialBackend, FakeUsbBackend, FlushTracker, FsError, GATT_PROP_BROADCAST, GATT_PROP_EXTENDED, GATT_PROP_INDICATE, GATT_PROP_NOTIFY, GATT_PROP_READ, GATT_PROP_SIGNED_WRITE, GATT_PROP_WRITE, GATT_PROP_WRITE_NO_RESPONSE, GL_FORWARDER, GL_PORT, GattError, GlHost, H264Pattern, H264_PROFILES, H4Framer, H4StreamController, HOLD_CLOCK_LAG_MS, HTTP_MAX_HEADER_BYTES, HttpBase, IMPORTANT, INPUT_KEYBOARD, INPUT_MOUSE, INPUT_TABLET, IRQ_BT, IRQ_SERIAL, IRQ_SYNC, IRQ_USB, InputHost, JitHost, KSTAMP, KWSPARSE_MAGIC, Kernel, KernelInstance, MUX, MemoryFs, MountError, NetStack, OPFS_EXTENT, OpfsDisk, PROFILE_ANON, PROFILE_UNKNOWN, PtyError, REL_WHEEL, REL_X, REL_Y, RemoteTunnel, SCAN_REPEAT_MS, SERIAL_MAX_PORTS, SHM_PAGE_SIZE, SNAPSHOT_COMMIT_TIMEOUT_MS, SOUND_FORMAT_S16_LE, SOUND_FORMAT_U8, SS, SerialDevice, SerialHost, ShmClient, ShmDevice, ShmError, ShmInPlace, ShmShareServer, SnapshotCommitError, SoundHost, SoundInQueue, SoundInRingReader, SoundInRingWriter, SoundRingReader, SoundRingWriter, SparseBase, StreamHost, TTY_DETACH_TIMEOUT, TTY_FEATURE_CONNECT, TTY_FEATURE_DETACH, TTY_FEATURE_PIPES, TTY_FEATURE_USER, TTY_PORT, TTY_SIGNALS, TTY_VERSION, TU, TUNNEL_MTU, TtyFrameParser, UNUSED, USB_DEFAULT_PORTS, USB_MAX_PORTS, USB_PROTECTED_CLASSES, UsbDevice, UsbHost, VA_PORT, VK_ERROR_FEATURE_NOT_PRESENT, VK_FEATURES, VK_MAX_FRAME, VK_MAX_OBJECTS, VK_PORT, VK_SUBGROUP_SIZE, VSOCK_GUEST_CID, VSOCK_HEADER_SIZE, VSOCK_HOST_CID, VaHost, VirtualLeController, VkDeviceLost, VkHost, VkRenderer, VkResultError, VsockDevice, VsockError, VsockHost, WASI_EXEC_PORT, WorkerKernel, ZERO_BLOCK, ZeroBase, advertisingData, alignDown, alignUp, attachPty, avccToAnnexB, blackFrame, bundledBoot, camera420, camera420Layout, cameraCompressed, cameraFourcc, cameraFrameBytes, cameraInitBits, cameraPixelFormat, canonicalUuid, checkJspi, checkSupport, computeVariant, connectGuest, constrainBaseline, convertPcm, coreDevices, createCameraFrames, createChunkRing, createKernelOn, createSoundInRing, createSoundRing, createTailscaleClient, decodeHeader, decodeKwsparse, decodeSerialConfig, decodeSnapshot, decodeVsockHeader, deriveSpeed, deviceAddress, dkey, domButtonToLinux, domCodeToLinux, download, effectiveExt, encodeKwsparse, encodeSerialConfig, encodeSnapshot, encodeTtyAttach, encodeTtyFrame, encodeTtyOpen, encodeTtyResize, encodeVsockPacket, execSubprocess, extendDevices, fakeDemoPeripheral, fetchOver, fetchRoutes, filterConfig, firstLine, floatToPcm, formatAddress, formatProfile, fragmentInputs, frame, frame$1, frameToPpm, gunzipIfNeeded, gzipBlob, h264Codec, h264Level, h4Length, inlineShm, ip4$1 as ip4, ip4str, isDiskSpec, isNetSpec, isWhole, isZeroBlock, jitSimd, kwsparseHeader, loadBytes, loadKernelModule, loadTailscale, loadVkShader, moduleIsMemory64, nalTypes, nalUnits, newStats, noGpu, parameterSets, parseAddress, parseConfig, patternSource, pcmToFloat32, pipelineVariant, probeDistro, pruneDeadBindings, randomControllerAddress, readDistroHeader, readKwsparse, readTexture, relinkVertexOutputs, resolveTunnelName, rgbaTo, rgbaToI420, rgbaToNv12, rgbaToYuyv, serveWasiProgramsWith, sharedMemoryAvailable, shortUuid, smpKernelFromBundle, snapshotCpuMismatch, snapshotDeviceMismatch, snapshotDiskMismatch, spawnPty, spawnSubprocess, symbolizeProfile, testPattern, vkDeviceDescriptor, wavHeader, wispBackend, withParameterSets, xrgbToRgba, yuv420To };

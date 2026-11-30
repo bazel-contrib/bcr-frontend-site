@@ -1,3 +1,4 @@
+/** Hands ownership of transferable input buffers to the guest worker. */
 export function runAction(action, signal, distro, progress, memory, executionTimeoutMs) {
     signal.throwIfAborted();
     const worker = new Worker(new URL("./guest-worker.js", import.meta.url), { type: "module" });
@@ -33,7 +34,12 @@ export function runAction(action, signal, distro, progress, memory, executionTim
             reject(new Error(event.message || "Guest worker failed to start"));
         };
         try {
-            worker.postMessage({ action, distro, executionTimeoutMs });
+            const buffers = new Set();
+            for (const input of action.inputs) {
+                if (input.bytes.buffer instanceof ArrayBuffer)
+                    buffers.add(input.bytes.buffer);
+            }
+            worker.postMessage({ action, distro, executionTimeoutMs }, [...buffers]);
         }
         catch (error) {
             finish();

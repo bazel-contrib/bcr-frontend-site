@@ -131,7 +131,10 @@ export class BrowserWorker {
         return `${this.#session}/${offer.leaseId}/blobs/${digest.hash}/${digestSize(digest)}`;
     }
     async #execute(offer, signal, stats, actionStats, cache) {
+        const started = performance.now();
         let inputBytes = 0;
+        let inputFileBytes = 0;
+        let cachedInputBytes = 0;
         const accountInput = (digest) => {
             const size = digestSize(digest);
             inputBytes += size;
@@ -224,6 +227,7 @@ export class BrowserWorker {
             for (const file of directory.files) {
                 const path = child(file.name);
                 const size = accountInput(file.digest);
+                inputFileBytes += size;
                 const key = cache ? JSON.stringify([this.#urls.origin, stats.poolId, offer.instanceName ?? "", file.digest.hash, size]) : "";
                 files.push({ path, executable: file.executable, digest: file.digest, size, key });
             }
@@ -265,6 +269,7 @@ export class BrowserWorker {
                     if (bytes && await sha256(bytes) === digest.hash) {
                         stats.cache.hits++;
                         stats.cache.reusedBytes += size;
+                        cachedInputBytes += size;
                         signal.throwIfAborted();
                     }
                     else {
@@ -290,7 +295,13 @@ export class BrowserWorker {
         stats.cache.storedFiles = usage?.entries;
         actionStats.phase = "prepare";
         this.#update?.(stats);
+        let executionStart = performance.now();
+        let collectionStart;
         const actionResult = await runAction(workspace, signal, this.#options.distro, ({ message, phase }) => {
+            if (phase === "execute")
+                executionStart = performance.now();
+            if (phase === "collect")
+                collectionStart = performance.now();
             this.#status(message);
             if (phase && phase !== actionStats.phase) {
                 actionStats.phase = phase;
@@ -299,8 +310,24 @@ export class BrowserWorker {
         }, memory => {
             actionStats.memory = memory;
             this.#update?.(stats);
-        }, durationMs(offer.executionTimeout));
+        }, durationMs(offer.executionTimeout)).catch(error => {
+            if (!(error instanceof DOMException) || error.name !== "TimeoutError" || signal.aborted)
+                throw error;
+            return null;
+        });
+        const millis = (from, to) => Math.round(Math.max(0, to - from));
+        const finishedExecution = collectionStart ?? performance.now();
+        const metrics = {
+            inputFetchMillis: millis(started, executionStart),
+            executionMillis: millis(executionStart, finishedExecution),
+            outputUploadMillis: 0,
+            inputBytes: inputFileBytes,
+            cachedInputBytes,
+        };
+        if (!actionResult)
+            return { metrics, executionStatus: { code: 4, message: "Browser action timed out" } };
         let outputBytes = 0;
+        let outputFileBytes = 0;
         const put = async (bytes) => {
             outputBytes += bytes.length;
             if (outputBytes > maxOutputBytes)
@@ -312,12 +339,16 @@ export class BrowserWorker {
             }
             return digest;
         };
+        const putFile = (bytes) => {
+            outputFileBytes += bytes.length;
+            return put(bytes);
+        };
         actionStats.phase = "upload";
         this.#status("Uploading action results");
         this.#update?.(stats);
         const outputFiles = [];
         for (const file of actionResult.outputs) {
-            outputFiles.push({ path: file.path, digest: await put(file.bytes), isExecutable: file.executable });
+            outputFiles.push({ path: file.path, digest: await putFile(file.bytes), isExecutable: file.executable });
         }
         const outputDirectories = [];
         for (const { path, children } of actionResult.outputDirectories ?? []) {
@@ -327,7 +358,7 @@ export class BrowserWorker {
                 const files = [], subdirectories = [], symlinks = [];
                 for (const entry of entries) {
                     if (entry.type === "file") {
-                        files.push({ name: entry.name, digest: await put(entry.bytes), executable: entry.executable });
+                        files.push({ name: entry.name, digest: await putFile(entry.bytes), executable: entry.executable });
                     }
                     else if (entry.type === "directory") {
                         const bytes = await archive(entry.children);
@@ -350,8 +381,12 @@ export class BrowserWorker {
         const stdoutDigest = actionResult.stdout.length ? await put(actionResult.stdout) : undefined;
         const stderrDigest = actionResult.stderr.length ? await put(actionResult.stderr) : undefined;
         return {
-            exitCode: actionResult.exitCode, outputFiles, outputDirectories, outputSymlinks: actionResult.outputSymlinks,
-            stdoutDigest, stderrDigest,
+            actionResult: {
+                exitCode: actionResult.exitCode, outputFiles, outputDirectories, outputSymlinks: actionResult.outputSymlinks,
+                stdoutDigest, stderrDigest,
+            },
+            executionStatus: {},
+            metrics: { ...metrics, outputBytes: outputFileBytes, outputUploadMillis: millis(finishedExecution, performance.now()) },
         };
     }
     async run() {
@@ -414,22 +449,17 @@ export class BrowserWorker {
                     this.#status("Fetching action inputs");
                     let outcome;
                     try {
-                        const actionResult = await this.#execute(offer, signal, stats, actionStats, cache);
-                        outcome = { result: { actionResult, executionStatus: {} } };
+                        const result = await this.#execute(offer, signal, stats, actionStats, cache);
+                        outcome = { result };
                         actionStats.phase = "report";
                     }
                     catch (error) {
                         if (cancel.signal.aborted)
                             continue;
-                        if (error instanceof DOMException && error.name === "TimeoutError") {
-                            outcome = { result: { executionStatus: { code: 4, message: "Browser action timed out" } } };
-                        }
-                        else {
-                            if (error instanceof SchedulerRequestError && error.retryable)
-                                throw error;
-                            const diagnostic = error instanceof Error ? error.message : String(error);
-                            outcome = { workerFailure: { kind: "WORKER_FAILURE_KIND_RUNNER", diagnostic: diagnostic.slice(0, 2048) } };
-                        }
+                        if (error instanceof SchedulerRequestError && error.retryable)
+                            throw error;
+                        const diagnostic = error instanceof Error ? error.message : String(error);
+                        outcome = { workerFailure: { kind: "WORKER_FAILURE_KIND_RUNNER", diagnostic: diagnostic.slice(0, 2048) } };
                     }
                     if (!cancel.signal.aborted) {
                         this.#status("Reporting action result");

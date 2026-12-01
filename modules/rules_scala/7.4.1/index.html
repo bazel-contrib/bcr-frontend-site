@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.a67fd3e4.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.98806d04.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.a048c8aa.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.e182da0a.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.5e96c86a.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.7f1fbace.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_scala/7.4.1"></head>
 
 	<body style="margin: 0 auto">
@@ -209,118 +209,118 @@ page</a>. This snippet is designed to ensure that users pick up the
 correct order of dependencies for <code>rules_scala</code>. If you want to override any of
 the following dependency versions, make sure to <code>load()</code> them before calling
 <code>rules_scala_dependencies()</code>.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># WORKSPACE</span></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@bazel_tools//tools/build_defs/repo:http.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"http_archive"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># See https://github.com/bazelbuild/rules_scala/releases for up to date version</span></span>
-<span class="line"><span style="color:#6A737D"># information, including `&lt;VERSION&gt;` and `&lt;SHA256&gt;` values.</span></span>
-<span class="line"><span style="color:#24292E">http_archive(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_scala"</span><span style="color:#24292E">,  </span><span style="color:#6A737D"># Can be "io_bazel_rules_scala" if you still need it.</span></span>
-<span class="line"><span style="color:#E36209">    sha256</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "&lt;SHA256&gt;"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    strip_prefix</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_scala-&lt;VERSION&gt;"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    url</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "https://github.com/bazelbuild/rules_scala/releases/download/&lt;VERSION&gt;/rules_scala-&lt;VERSION&gt;.tar.gz"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># This imports the minimum versions supported by the minimum supported Bazel</span></span>
-<span class="line"><span style="color:#6A737D"># version.</span></span>
-<span class="line"><span style="color:#6A737D">#</span></span>
-<span class="line"><span style="color:#6A737D"># If you want the latest dependency versions, change `deps.bzl` to</span></span>
-<span class="line"><span style="color:#6A737D"># `latest_deps.bzl`.</span></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_scala//scala:deps.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"rules_scala_dependencies"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">rules_scala_dependencies()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Only include the next two statements if using</span></span>
-<span class="line"><span style="color:#6A737D"># `--incompatible_enable_proto_toolchain_resolution`.</span></span>
-<span class="line"><span style="color:#6A737D"># See the "Using a prebuilt protocol compiler" section below.</span></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@platforms//host:extension.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"host_platform_repo"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Instantiates the `@host_platform` repo to work around:</span></span>
-<span class="line"><span style="color:#6A737D"># - https://github.com/bazelbuild/bazel/issues/22558</span></span>
-<span class="line"><span style="color:#24292E">host_platform_repo(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "host_platform"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># This is optional, but register this toolchain before any others. Requires</span></span>
-<span class="line"><span style="color:#6A737D"># invoking the `scala_protoc_toolchains` repo rule, but is safe to include even</span></span>
-<span class="line"><span style="color:#6A737D"># `--incompatible_enable_proto_toolchain_resolution` is `False`.</span></span>
-<span class="line"><span style="color:#6A737D"># See the "Using a prebuilt protocol compiler" section below.</span></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@rules_scala_protoc_toolchains//...:all"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_java//java:rules_java_deps.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"rules_java_dependencies"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">rules_java_dependencies()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@bazel_features//:deps.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"bazel_features_deps"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">bazel_features_deps()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@bazel_skylib//:workspace.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"bazel_skylib_workspace"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">bazel_skylib_workspace()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># If you need a specific `rules_python` version, specify it here.</span></span>
-<span class="line"><span style="color:#6A737D"># Otherwise you may get the version defined in the `com_google_protobuf` repo.</span></span>
-<span class="line"><span style="color:#24292E">http_archive(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_python"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    sha256</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "2ef40fdcd797e07f0b6abda446d1d84e2d9570d234fddf8fcd2aa262da852d1c"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    strip_prefix</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_python-1.2.0"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    url</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "https://github.com/bazelbuild/rules_python/releases/download/1.2.0/rules_python-1.2.0.tar.gz"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_python//python:repositories.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"py_repositories"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">py_repositories()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Note that `rules_java` 8.x suggests loading `protobuf_deps()` after</span></span>
-<span class="line"><span style="color:#6A737D"># `rules_java_dependencies` and before `rules_java_toolchains()`:</span></span>
-<span class="line"><span style="color:#6A737D"># - https://github.com/bazelbuild/rules_java/releases/tag/8.9.0</span></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@com_google_protobuf//:protobuf_deps.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"protobuf_deps"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">protobuf_deps()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_java//java:repositories.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"rules_java_toolchains"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">rules_java_toolchains()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Include this after loading `platforms` and `com_google_protobuf` to enable the</span></span>
-<span class="line"><span style="color:#6A737D"># `//protoc` prebuilt protocol compiler toolchains.</span></span>
-<span class="line"><span style="color:#6A737D"># See the "Using a prebuilt protocol compiler" section below.</span></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_scala//protoc:toolchains.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"scala_protoc_toolchains"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># This name can be anything, but we recommend `rules_scala_protoc_toolchains`.</span></span>
-<span class="line"><span style="color:#24292E">scala_protoc_toolchains(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_scala_protoc_toolchains"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_scala//:scala_config.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"scala_config"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Stores the selected Scala version and other configuration parameters.</span></span>
-<span class="line"><span style="color:#6A737D">#</span></span>
-<span class="line"><span style="color:#6A737D"># 2.12 is the default version. Use other versions by passing them explicitly:</span></span>
-<span class="line"><span style="color:#6A737D">#</span></span>
-<span class="line"><span style="color:#6A737D">#   scala_config(scala_version = "2.13.18")</span></span>
-<span class="line"><span style="color:#6A737D">#</span></span>
-<span class="line"><span style="color:#6A737D"># You may define your own custom toolchain using Maven artifact dependencies</span></span>
-<span class="line"><span style="color:#6A737D"># configured by your `WORKSPACE` file, imported using an external loader like</span></span>
-<span class="line"><span style="color:#6A737D"># https://github.com/bazelbuild/rules_jvm_external. See docs/scala_toolchain.md.</span></span>
-<span class="line"><span style="color:#24292E">scala_config()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">load(</span></span>
-<span class="line"><span style="color:#032F62">    "@rules_scala//scala:toolchains.bzl"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">    "scala_register_toolchains"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">    "scala_toolchains"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Defines a default toolchain repo for the configured Scala version that loads</span></span>
-<span class="line"><span style="color:#6A737D"># Maven deps like the Scala compiler and standard libs. Enable other builtin</span></span>
-<span class="line"><span style="color:#6A737D"># toolchains by setting their corresponding parameters to `True`. See the</span></span>
-<span class="line"><span style="color:#6A737D"># `scala_toolchains()` docstring for all builtin toolchain configuration</span></span>
-<span class="line"><span style="color:#6A737D"># options.</span></span>
-<span class="line"><span style="color:#6A737D">#</span></span>
-<span class="line"><span style="color:#6A737D"># On production projects, you may consider defining a custom toolchain to use</span></span>
-<span class="line"><span style="color:#6A737D"># your project's required dependencies instead. In that case, you can omit</span></span>
-<span class="line"><span style="color:#6A737D"># `scala_toolchains()` or explicitly set `scala = False` if you use it to</span></span>
-<span class="line"><span style="color:#6A737D"># instantiate other builtin toolchains.</span></span>
-<span class="line"><span style="color:#24292E">scala_toolchains()</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">scala_register_toolchains()</span></span></code></pre>
+<pre><code lang="py"># WORKSPACE
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# See https://github.com/bazelbuild/rules_scala/releases for up to date version
+# information, including `&lt;VERSION&gt;` and `&lt;SHA256&gt;` values.
+http_archive(
+    name = "rules_scala",  # Can be "io_bazel_rules_scala" if you still need it.
+    sha256 = "&lt;SHA256&gt;",
+    strip_prefix = "rules_scala-&lt;VERSION&gt;",
+    url = "https://github.com/bazelbuild/rules_scala/releases/download/&lt;VERSION&gt;/rules_scala-&lt;VERSION&gt;.tar.gz",
+)
+
+# This imports the minimum versions supported by the minimum supported Bazel
+# version.
+#
+# If you want the latest dependency versions, change `deps.bzl` to
+# `latest_deps.bzl`.
+load("@rules_scala//scala:deps.bzl", "rules_scala_dependencies")
+
+rules_scala_dependencies()
+
+# Only include the next two statements if using
+# `--incompatible_enable_proto_toolchain_resolution`.
+# See the "Using a prebuilt protocol compiler" section below.
+load("@platforms//host:extension.bzl", "host_platform_repo")
+
+# Instantiates the `@host_platform` repo to work around:
+# - https://github.com/bazelbuild/bazel/issues/22558
+host_platform_repo(name = "host_platform")
+
+# This is optional, but register this toolchain before any others. Requires
+# invoking the `scala_protoc_toolchains` repo rule, but is safe to include even
+# `--incompatible_enable_proto_toolchain_resolution` is `False`.
+# See the "Using a prebuilt protocol compiler" section below.
+register_toolchains("@rules_scala_protoc_toolchains//...:all")
+
+load("@rules_java//java:rules_java_deps.bzl", "rules_java_dependencies")
+
+rules_java_dependencies()
+
+load("@bazel_features//:deps.bzl", "bazel_features_deps")
+
+bazel_features_deps()
+
+load("@bazel_skylib//:workspace.bzl", "bazel_skylib_workspace")
+
+bazel_skylib_workspace()
+
+# If you need a specific `rules_python` version, specify it here.
+# Otherwise you may get the version defined in the `com_google_protobuf` repo.
+http_archive(
+    name = "rules_python",
+    sha256 = "2ef40fdcd797e07f0b6abda446d1d84e2d9570d234fddf8fcd2aa262da852d1c",
+    strip_prefix = "rules_python-1.2.0",
+    url = "https://github.com/bazelbuild/rules_python/releases/download/1.2.0/rules_python-1.2.0.tar.gz",
+)
+
+load("@rules_python//python:repositories.bzl", "py_repositories")
+
+py_repositories()
+
+# Note that `rules_java` 8.x suggests loading `protobuf_deps()` after
+# `rules_java_dependencies` and before `rules_java_toolchains()`:
+# - https://github.com/bazelbuild/rules_java/releases/tag/8.9.0
+load("@com_google_protobuf//:protobuf_deps.bzl", "protobuf_deps")
+
+protobuf_deps()
+
+load("@rules_java//java:repositories.bzl", "rules_java_toolchains")
+
+rules_java_toolchains()
+
+# Include this after loading `platforms` and `com_google_protobuf` to enable the
+# `//protoc` prebuilt protocol compiler toolchains.
+# See the "Using a prebuilt protocol compiler" section below.
+load("@rules_scala//protoc:toolchains.bzl", "scala_protoc_toolchains")
+
+# This name can be anything, but we recommend `rules_scala_protoc_toolchains`.
+scala_protoc_toolchains(name = "rules_scala_protoc_toolchains")
+
+load("@rules_scala//:scala_config.bzl", "scala_config")
+
+# Stores the selected Scala version and other configuration parameters.
+#
+# 2.12 is the default version. Use other versions by passing them explicitly:
+#
+#   scala_config(scala_version = "2.13.18")
+#
+# You may define your own custom toolchain using Maven artifact dependencies
+# configured by your `WORKSPACE` file, imported using an external loader like
+# https://github.com/bazelbuild/rules_jvm_external. See docs/scala_toolchain.md.
+scala_config()
+
+load(
+    "@rules_scala//scala:toolchains.bzl",
+    "scala_register_toolchains",
+    "scala_toolchains",
+)
+
+# Defines a default toolchain repo for the configured Scala version that loads
+# Maven deps like the Scala compiler and standard libs. Enable other builtin
+# toolchains by setting their corresponding parameters to `True`. See the
+# `scala_toolchains()` docstring for all builtin toolchain configuration
+# options.
+#
+# On production projects, you may consider defining a custom toolchain to use
+# your project's required dependencies instead. In that case, you can omit
+# `scala_toolchains()` or explicitly set `scala = False` if you use it to
+# instantiate other builtin toolchains.
+scala_toolchains()
+
+scala_register_toolchains()</code></pre>
 <h3>Important changes in <code>rules_scala</code> v7.0.0 configuration</h3>
 <p>The above configuration snippet reflects important changes since <code>rules_scala</code>
 v6.x:</p>
@@ -345,12 +345,12 @@ v6.x:</p>
 </ul>
 <h3>Loading the <code>scala_*</code> rules</h3>
 <p>Add the following to your <code>BUILD</code> files to make the <code>scala_*</code> rules available:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span></span>
-<span class="line"><span style="color:#032F62">    "@rules_scala//scala:scala.bzl"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">    "scala_binary"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">    "scala_library"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">    "scala_test"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>load(
+    "@rules_scala//scala:scala.bzl",
+    "scala_binary",
+    "scala_library",
+    "scala_test",
+)</code></pre>
 <h3><a></a>Using a prebuilt protocol compiler</h3>
 <p><code>rules_scala</code> now supports the
 <a href="https://bazel.build/reference/command-line-reference#flag--incompatible_enable_proto_toolchain_resolution"><code>--incompatible_enable_proto_toolchain_resolution</code></a> flag with the minimum
@@ -387,7 +387,7 @@ are:</p>
 <p>The <code>test_prebuilt_protoc_from_protobuf_bazel_{7,8,9}</code> test cases from
 <a href="https://github.com/bazel-contrib/rules_scala/blob/be45f6e77cce871d1c8b7d94367771a5da575813/test_dependency_versions.sh" target="_blank" rel="noopener noreferrer"><code>test_dependency_versions.sh</code></a> validate these requirements.</p>
 <p>To enable the <code>protobuf</code> protoc toolchain, add the following to your <code>.bazelrc</code>:</p>
-<pre><code lang="py"># Not necessary with Bazel 9, which defaults to `true`.
+<pre><code># Not necessary with Bazel 9, which defaults to `true`.
 # - https://bazel.build/reference/command-line-reference#flag--incompatible_enable_proto_toolchain_resolution
 # - https://github.com/bazelbuild/bazel/releases/tag/9.0.0
 # - https://blog.bazel.build/2026/01/20/bazel-9.html#prebuilt-protobuf-compiler

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.d5c2f609.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.fcfeb002.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.5faf93da.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.d897df27.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.78e2f956.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.44e6717c.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_pycross/2.3.0"></head>
 
 	<body style="margin: 0 auto">
@@ -163,9 +163,9 @@
 </tbody></table>
 <h3>Native C/C++ toolchain setup</h3>
 <p>Building source distributions with C or C++ code requires a C/C++ toolchain. For cross-platform builds, register <a href="https://github.com/hermeticbuild/hermetic-llvm">hermetic-llvm</a> (<code>llvm</code> on BCR):</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "llvm"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.8.24"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@llvm//toolchain:all"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">bazel_dep(name = "llvm", version = "0.8.24")
+
+register_toolchains("@llvm//toolchain:all")</code></pre>
 <p>Pass <code>--platforms=@llvm//platforms:linux_aarch64</code> or <code>--platforms=@llvm//platforms:macos_aarch64</code> to cross-compile.</p>
 <p>For Windows targets built on Windows, the C/C++ build layer takes <code>PATH</code>,
 <code>INCLUDE</code>, and <code>LIB</code> from the selected MSVC toolchain. SDK paths are placed
@@ -266,7 +266,7 @@ backend runs.</p>
 </tbody></table>
 <h3>Transitive package aliases</h3>
 <p><code>"*"</code> does not include <code>"transitive"</code>. Add <code>"transitive"</code> explicitly when you want <code>@pypi//&lt;pkg&gt;</code> labels for indirect dependencies:</p>
-<pre><code lang="py">uv.repo(
+<pre><code>uv.repo(
     dependency_groups = ["default", "transitive"],
     workspace = "pypi",
 )</code></pre>

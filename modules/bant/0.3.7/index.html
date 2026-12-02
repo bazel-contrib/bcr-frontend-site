@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.9576baa3.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.c18d879e.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.ded7c5f1.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.85b31b01.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.8ca1bb4c.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.92241bce.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bant/0.3.7"></head>
 
 	<body style="margin: 0 auto">
@@ -196,17 +196,17 @@ and another that you can do yourself.</p>
 a fully qualified path via <code>$(bazel info output_base)/external</code>. This two fairly
 long lines per project of course bloats the file and makes one of the paths
 very specific, e.g.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#D73A49">-</span><span style="color:#24292E">Ibazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">out</span><span style="color:#D73A49">/</span><span style="color:#24292E">..</span><span style="color:#D73A49">/</span><span style="color:#24292E">..</span><span style="color:#D73A49">/</span><span style="color:#24292E">..</span><span style="color:#D73A49">/</span><span style="color:#24292E">external</span><span style="color:#D73A49">/</span><span style="color:#24292E">abseil</span><span style="color:#D73A49">-</span><span style="color:#24292E">cpp</span><span style="color:#D73A49">+</span></span>
-<span class="line"><span style="color:#D73A49">-</span><span style="color:#24292E">I</span><span style="color:#D73A49">/</span><span style="color:#24292E">home</span><span style="color:#D73A49">/</span><span style="color:#24292E">thatsme</span><span style="color:#D73A49">/</span><span style="color:#24292E">.cache</span><span style="color:#D73A49">/</span><span style="color:#24292E">bazel</span><span style="color:#D73A49">/</span><span style="color:#24292E">_bazel_thatsme</span><span style="color:#D73A49">/</span><span style="color:#24292E">d8e5873f4b04d39dda1961c00487a963</span><span style="color:#D73A49">/</span><span style="color:#24292E">external</span><span style="color:#D73A49">/</span><span style="color:#24292E">abseil</span><span style="color:#D73A49">-</span><span style="color:#24292E">cpp</span><span style="color:#D73A49">+</span></span></code></pre>
+<pre><code lang="py">-Ibazel-out/../../../external/abseil-cpp+
+-I/home/thatsme/.cache/bazel/_bazel_thatsme/d8e5873f4b04d39dda1961c00487a963/external/abseil-cpp+</code></pre>
 <h4>Using symbolic link external/</h4>
 <p>There is a simple work-around you can do: by creating a toplevel symbolic
 link <code>external/</code> yourself:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">ln </span><span style="color:#D73A49">-</span><span style="color:#24292E">s bazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">out</span><span style="color:#D73A49">/</span><span style="color:#24292E">..</span><span style="color:#D73A49">/</span><span style="color:#24292E">..</span><span style="color:#D73A49">/</span><span style="color:#24292E">..</span><span style="color:#D73A49">/</span><span style="color:#24292E">external .</span></span></code></pre>
+<pre><code>ln -s bazel-out/../../../external .</code></pre>
 <p>(also <code>ln -s bazel-out/../../../external bazel-external</code> works if you prefer
 a <code>bazel-</code> prefix).</p>
 <p><code>bant</code> then recognizes this symlink and if you create a compilation db
 afterwards, it uses that short path instead of the multi-<code>../</code> one.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#D73A49">-</span><span style="color:#24292E">Iexternal</span><span style="color:#D73A49">/</span><span style="color:#24292E">abseil</span><span style="color:#D73A49">-</span><span style="color:#24292E">cpp</span><span style="color:#D73A49">+</span></span></code></pre>
+<pre><code>-Iexternal/abseil-cpp+</code></pre>
 <p>This makes the compilation db more compact, and also has the added benefit
 that it is easier for you to manually navigate into the external projects as
 you can use the same link (<code>bant</code> <a href="#workspace"><code>workspace</code></a> will also show
@@ -217,7 +217,7 @@ the shorter paths then).</p>
 exactly what <code>bant</code> sees). In general this is much faster than manually
 finding and opening the file, in particular when it is in some external
 project where it is harder to even find the right file; consider</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant </span><span style="color:#005CC5">print</span><span style="color:#D73A49"> @</span><span style="color:#24292E">googletest</span><span style="color:#D73A49">//</span><span style="color:#24292E">:gtest</span></span></code></pre>
+<pre><code>bant print @googletest//:gtest</code></pre>
 <p>By default, <code>print</code> outputs <em>rules</em> matching the pattern, so only these
 are printed. You won't see other constructs parsed in the package,
 such as variable assignments or unevaluated list-comprehensions that are yet
@@ -231,7 +231,7 @@ use <code>-a</code> to show these.</p>
 other expressions that make that rule, which we want to see evaluated.
 With the <code>-e</code> option (for <code>e</code>laborate), bant can do some basic evaluation
 of these and print the final form - here you see the filenames are now expanded:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant </span><span style="color:#005CC5">print</span><span style="color:#D73A49"> -</span><span style="color:#24292E">e </span><span style="color:#D73A49">@</span><span style="color:#24292E">googletest</span><span style="color:#D73A49">//</span><span style="color:#24292E">:gtest</span></span></code></pre>
+<pre><code>bant print -e @googletest//:gtest</code></pre>
 <p>In general, elaboration is limited right now and only does some
 transformations that are immediately useful for dependency analysis;
 implemented as need arises (That is why it's called elaboration not evaluation
@@ -266,9 +266,9 @@ and other commands can analyze them.</p>
 <code>my_cc_test</code> wrapping <code>cc_test</code>), you can define project-local macros in a
 <code>.bant-macros</code> file at the project root. The syntax is the same as the
 built-in macros file:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># .bant-macros</span></span>
-<span class="line"><span style="color:#24292E">my_cc_test </span><span style="color:#D73A49">=</span><span style="color:#24292E"> bant_forward_args(cc_test())</span></span>
-<span class="line"><span style="color:#24292E">my_cc_library </span><span style="color:#D73A49">=</span><span style="color:#24292E"> bant_forward_args(cc_library())</span></span></code></pre>
+<pre><code># .bant-macros
+my_cc_test = bant_forward_args(cc_test())
+my_cc_library = bant_forward_args(cc_library())</code></pre>
 <p><code>bant_forward_args(target_rule())</code> expands calls to the custom rule by
 forwarding all arguments to the specified standard rule.</p>
 <p>Project-local macros are loaded in addition to the built-in macros. If a
@@ -278,10 +278,10 @@ definition takes precedence.</p>
 <p>As targets to print, the usual bazel patterns apply, such as exact label names,
 <code>...</code>, or <code>:all</code>; also, some <code>*</code>-globbing label names is supported in the
 labels in a package (not in the path):</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant </span><span style="color:#005CC5">print</span><span style="color:#D73A49"> //</span><span style="color:#24292E">bant:</span><span style="color:#D73A49">*</span><span style="color:#005CC5">type</span><span style="color:#D73A49">*</span></span></code></pre>
+<pre><code>bant print //bant:*type*</code></pre>
 <p>The <code>-g</code> option allows to 'grep' for targets where the rule-name or any of the
 strings in the AST of a rule matches a pattern.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant </span><span style="color:#005CC5">print</span><span style="color:#005CC5"> ...</span><span style="color:#D73A49"> -</span><span style="color:#24292E">g </span><span style="color:#032F62">"scan.*test"</span></span></code></pre>
+<pre><code>bant print ... -g "scan.*test"</code></pre>
 <p>The output contains the full rule matching the grep pattern, highlighted text
 if output <code>isatty()</code>, the BUILD file, and location where it is found, the
 fully qualified name of the target, as well as visibility.</p>
@@ -289,14 +289,14 @@ fully qualified name of the target, as well as visibility.</p>
 <p>Evaluation of <a href="https://bazel.build/docs/configurable-attributes#custom-flags">custom flags</a> in <code>select()</code> also works; similar to
 <code>bazel</code>, you pass these options with <code>--//...</code> to bant; let's use that
 to evaluate the effective content of the following rule:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant </span><span style="color:#D73A49">-</span><span style="color:#24292E">e </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#D73A49">//</span><span style="color:#24292E">bant:create_static_linked_executables </span><span style="color:#005CC5">print</span><span style="color:#24292E"> bant:bant</span></span></code></pre>
+<pre><code>bant -e --//bant:create_static_linked_executables print bant:bant</code></pre>
 <h3>Workspace</h3>
 <p><strong><code>workspace</code></strong> prints all the external projects found in the workspace.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant workspace   </span><span style="color:#6A737D"># All external projects referenced in this workspace</span></span></code></pre>
+<pre><code>bant workspace   # All external projects referenced in this workspace</code></pre>
 <p>If you give a pattern, it will only print external projects used
 by targets matching the pattern:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant workspace </span><span style="color:#005CC5">...</span><span style="color:#6A737D">        # Print projects referenced in your project</span></span>
-<span class="line"><span style="color:#24292E">bant workspace </span><span style="color:#D73A49">@</span><span style="color:#24292E">re2</span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span><span style="color:#6A737D">  # Print projects referenced by re2</span></span></code></pre>
+<pre><code>bant workspace ...        # Print projects referenced in your project
+bant workspace @re2//...  # Print projects referenced by re2</code></pre>
 <p>The output are three columns, the last one with the physical path to the
 projecct. This typically is a <code>bazel-out/../../../</code> path, but if you created
 a symbolic link <code>external/</code> or <code>bazel-external/</code> to it (see the <a href="#compilation-db">compilation db</a>) then the shortened form is shown.</p>
@@ -305,8 +305,8 @@ a symbolic link <code>external/</code> or <code>bazel-external/</code> to it (se
 <p>If you want to find the file quickly, <code>bant list-target //foo/bar:baz</code>
 will output the filename and exact line/column range where the target
 resides.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant </span><span style="color:#005CC5">list</span><span style="color:#D73A49">-</span><span style="color:#24292E">targets </span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span><span style="color:#6A737D">     # list all targets of current project</span></span>
-<span class="line"><span style="color:#24292E">bant </span><span style="color:#005CC5">list</span><span style="color:#D73A49">-</span><span style="color:#24292E">targets </span><span style="color:#D73A49">-</span><span style="color:#24292E">r </span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span><span style="color:#6A737D">  # also recursively following all dependencies</span></span></code></pre>
+<pre><code>bant list-targets //...     # list all targets of current project
+bant list-targets -r //...  # also recursively following all dependencies</code></pre>
 <p>If <code>-m</code> is given, the active macros are applied, so special rules are
 expanded, making more obscure rules become <code>genrule</code> and <code>cc_library</code>.</p>
 <h4>list-leafs</h4>
@@ -321,23 +321,23 @@ reverse dependency-edges of build targets in the dependency graph.</p>
 <h4>depends-on</h4>
 <p>All direct dependencies a target depends on; here as example output as
 s-expressions (check out which formats <code>-f</code> has to offer)</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#B31D28;font-style:italic">$</span><span style="color:#24292E"> bant depends</span><span style="color:#D73A49">-</span><span style="color:#24292E">on bant</span><span style="color:#D73A49">/</span><span style="color:#24292E">frontend:parser </span><span style="color:#D73A49">-</span><span style="color:#24292E">fs</span></span>
-<span class="line"><span style="color:#24292E">((</span><span style="color:#032F62">"//bant/frontend:parser"</span><span style="color:#24292E"> (</span><span style="color:#032F62">"//bant/frontend:linecolumn-map"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/frontend:named-content"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/util:memory"</span></span>
-<span class="line"><span style="color:#032F62">                            "@abseil-cpp//absl/log:check"</span></span>
-<span class="line"><span style="color:#032F62">                            "@abseil-cpp//absl/strings"</span></span>
-<span class="line"><span style="color:#032F62">                            "@re2"</span><span style="color:#24292E">)))</span></span></code></pre>
+<pre><code>$ bant depends-on bant/frontend:parser -fs
+(("//bant/frontend:parser" ("//bant/frontend:linecolumn-map"
+                            "//bant/frontend:named-content"
+                            "//bant/util:memory"
+                            "@abseil-cpp//absl/log:check"
+                            "@abseil-cpp//absl/strings"
+                            "@re2")))</code></pre>
 <h4>has-dependent</h4>
 <p>... and the reverse: all targets that directly depend on the given target.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#B31D28;font-style:italic">$</span><span style="color:#24292E"> bant has</span><span style="color:#D73A49">-</span><span style="color:#24292E">dependent bant</span><span style="color:#D73A49">/</span><span style="color:#24292E">frontend:parser </span><span style="color:#D73A49">-</span><span style="color:#24292E">fs</span></span>
-<span class="line"><span style="color:#24292E">((</span><span style="color:#032F62">"//bant/frontend:parser"</span><span style="color:#24292E"> (</span><span style="color:#032F62">"//bant:workspace"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/explore:query-utils"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/frontend:scanner_test"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/frontend:parser_test"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/frontend:parsed-project"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/frontend:elaboration"</span></span>
-<span class="line"><span style="color:#032F62">                            "//bant/tool:dwyu"</span><span style="color:#24292E">)))</span></span></code></pre>
+<pre><code>$ bant has-dependent bant/frontend:parser -fs
+(("//bant/frontend:parser" ("//bant:workspace"
+                            "//bant/explore:query-utils"
+                            "//bant/frontend:scanner_test"
+                            "//bant/frontend:parser_test"
+                            "//bant/frontend:parsed-project"
+                            "//bant/frontend:elaboration"
+                            "//bant/tool:dwyu")))</code></pre>
 <h3>lib-headers</h3>
 <p>Use <strong><code>lib-headers</code></strong> if you want to know the library to depend on
 for a particular header file. Useful to manually figure out what dependency
@@ -355,18 +355,18 @@ to include (alternatively: use <code>dwyu</code> to do that automatically).</p>
 <p>The ouput is two columns: the 'short name' and the canonical fully qualified
 name.</p>
 <p>What is a short name ? Say you have a project using <code>includes = [...]</code></p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># package //my/project/path</span></span>
-<span class="line"><span style="color:#24292E">cc_library(</span></span>
-<span class="line"><span style="color:#E36209">   name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "xyz"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">   srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"bar.cc"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">   hdrs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"foo/bar.h"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">   includes</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [ </span><span style="color:#032F62">"foo"</span><span style="color:#24292E"> ],</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code># package //my/project/path
+cc_library(
+   name = "xyz",
+   srcs = ["bar.cc"],
+   hdrs = ["foo/bar.h"],
+   includes = [ "foo" ],
+)</code></pre>
 <p><code>srcs-canonical</code> will list both paths the sources are reachable in the first
 column and the canonical name in the second.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bar.h                     my</span><span style="color:#D73A49">/</span><span style="color:#24292E">project</span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">foo</span><span style="color:#D73A49">/</span><span style="color:#24292E">bar.h</span></span>
-<span class="line"><span style="color:#24292E">my</span><span style="color:#D73A49">/</span><span style="color:#24292E">project</span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">bar.cc    my</span><span style="color:#D73A49">/</span><span style="color:#24292E">project</span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">bar.cc</span></span>
-<span class="line"><span style="color:#24292E">my</span><span style="color:#D73A49">/</span><span style="color:#24292E">project</span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">foo</span><span style="color:#D73A49">/</span><span style="color:#24292E">bar.h my</span><span style="color:#D73A49">/</span><span style="color:#24292E">project</span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">foo</span><span style="color:#D73A49">/</span><span style="color:#24292E">bar.h</span></span></code></pre>
+<pre><code>bar.h                     my/project/path/foo/bar.h
+my/project/path/bar.cc    my/project/path/bar.cc
+my/project/path/foo/bar.h my/project/path/foo/bar.h</code></pre>
 <h4>Options</h4>
 <p>The options help to narrow the output to your needs.</p>
 <ul>
@@ -385,18 +385,18 @@ clean up.</li>
 <h4>How to use srcs-canonical to canonicalize all your includes</h4>
 <p>This command can help you cleaning up your project to use fully qualified
 names, and getting then rid of the <code>includes = [...]</code> attributes.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># This would give a list that are unambiguous (-u only gives the unique first</span></span>
-<span class="line"><span style="color:#6A737D"># columns), and don't mention the names that are already canonical (-s)</span></span>
-<span class="line"><span style="color:#6A737D"># (In a project that does not use includes = [], this list should be empty)</span></span>
-<span class="line"><span style="color:#24292E">bant srcs</span><span style="color:#D73A49">-</span><span style="color:#24292E">canonical </span><span style="color:#D73A49">-</span><span style="color:#24292E">u </span><span style="color:#D73A49">-</span><span style="color:#24292E">s</span></span></code></pre>
+<pre><code># This would give a list that are unambiguous (-u only gives the unique first
+# columns), and don't mention the names that are already canonical (-s)
+# (In a project that does not use includes = [], this list should be empty)
+bant srcs-canonical -u -s</code></pre>
 <p>Now, let's use that to create a bunch of <code>sed</code> scripts to replace short
 names with canonical names and replace that in place. Use ripgrep <code>rg</code> to narrow
 the files we have to look through, just mentioning files that have the short
 include in use:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant srcs</span><span style="color:#D73A49">-</span><span style="color:#24292E">canonical </span><span style="color:#D73A49">-</span><span style="color:#24292E">u </span><span style="color:#D73A49">-</span><span style="color:#24292E">s </span><span style="color:#D73A49">|</span><span style="color:#24292E"> awk </span><span style="color:#032F62">'{ printf("sed </span><span style="color:#005CC5">\047</span><span style="color:#032F62">s|#include </span><span style="color:#005CC5">\"%s\"</span><span style="color:#032F62">|#include </span><span style="color:#005CC5">\"%s\"</span><span style="color:#032F62">|</span><span style="color:#005CC5">\047</span><span style="color:#032F62"> -i $(rg -l </span><span style="color:#005CC5">\047</span><span style="color:#032F62">#include.*</span><span style="color:#005CC5">\"%s\"\047</span><span style="color:#032F62">)</span><span style="color:#005CC5">\n</span><span style="color:#032F62">", $1, $2, $1); }'</span></span></code></pre>
+<pre><code>bant srcs-canonical -u -s | awk '{ printf("sed \047s|#include \"%s\"|#include \"%s\"|\047 -i $(rg -l \047#include.*\"%s\"\047)\n", $1, $2, $1); }'</code></pre>
 <p>That is now a script that we can execute; you can put it in a file or wrap in
 <code>&lt;(...)</code> and directly source the output:</p>
-<pre><code lang="py">. &lt;(bant srcs-canonical -u -s | awk ... script from above)</code></pre>
+<pre><code>. &lt;(bant srcs-canonical -u -s | awk ... script from above)</code></pre>
 <p>Voilà, the whole project now uses canonical headers. Now you can remove the
 <code>includes = []</code> in your BUILD files.</p>
 <h2>Use</h2>

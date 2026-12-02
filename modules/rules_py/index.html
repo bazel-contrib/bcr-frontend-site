@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.622139f2.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.094f9f4b.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.e8e41fb5.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.af97259f.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.2072f7a7.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.902f1c96.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_py/2.0.0-alpha.11"></head>
 
 	<body style="margin: 0 auto">
@@ -186,8 +186,8 @@ and dependency resolution. They graduated from <code>//py/unstable</code> and <c
 <span class="line"><span style="color:#24292E">interpreters.toolchain(</span><span style="color:#E36209">python_version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "3.12"</span><span style="color:#24292E">)</span></span>
 <span class="line"><span style="color:#24292E">use_repo(interpreters, </span><span style="color:#032F62">"python_interpreters"</span><span style="color:#24292E">)</span></span>
 <span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@python_interpreters//:all"</span><span style="color:#24292E">)</span></span></code></pre>
-<pre><code lang="py"># .bazelrc
-common --@rules_py//py:python_version=3.12</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># .bazelrc</span></span>
+<span class="line"><span style="color:#24292E">common </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#D73A49">@</span><span style="color:#24292E">rules_py</span><span style="color:#D73A49">//</span><span style="color:#24292E">py:python_version</span><span style="color:#D73A49">=</span><span style="color:#005CC5">3.12</span></span></code></pre>
 <p>This enables cross-compilation from any host to any target without host-installed Python, and is the foundation for
 correct toolchain selection in RBE environments.</p>
 <h3>Idiomatic <code>site-packages</code> Layout</h3>
@@ -236,7 +236,7 @@ on a different OS</li>
 <li>Compatible with <code>pytest-mock</code>, <code>pytest-xdist</code>, and other plugins</li>
 </ul>
 <h2>Installation and Configuration</h2>
-<pre><code>bazel_dep(name = "rules_py", version = "&lt;version&gt;")  # See https://github.com/aspect-build/rules_py/releases</code></pre>
+<pre><code lang="py">bazel_dep(name = "rules_py", version = "&lt;version&gt;")  # See https://github.com/aspect-build/rules_py/releases</code></pre>
 <h3>Requirements</h3>
 <p>The minimum supported Python version is <strong>3.10</strong>. The launcher, test runners, and build
 tools that run under your configured interpreter use 3.10 syntax, and CI only exercises

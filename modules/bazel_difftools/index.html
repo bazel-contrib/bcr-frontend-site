@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.ded7c5f1.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.85b31b01.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.8a7a003c.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.b992290a.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.92241bce.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.5772d98e.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bazel_difftools/0.3.0"></head>
 
 	<body style="margin: 0 auto">
@@ -107,11 +107,11 @@ now, use an <code>archive_override</code> or <code>git_override</code> pointing 
 <pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@bazel_difftools//rules:defs.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"aquery_diff"</span><span style="color:#24292E">, </span><span style="color:#032F62">"aquery_git_diff"</span><span style="color:#24292E">)</span></span></code></pre>
 <h4>Rule: <code>aquery_diff</code></h4>
 <p>Compare two aquery output files:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">aquery_diff(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "compare_actions"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    before</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "before.pb"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    after</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "after.pb"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">aquery_diff(
+    name = "compare_actions",
+    before = "before.pb",
+    after = "after.pb",
+)</code></pre>
 <p><strong>Attributes:</strong></p>
 <table>
 <thead>
@@ -166,7 +166,7 @@ now, use an <code>archive_override</code> or <code>git_override</code> pointing 
 </tr>
 </tbody></table>
 <p>Run the comparison:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel run </span><span style="color:#D73A49">//</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">to:compare_actions</span></span></code></pre>
+<pre><code>bazel run //path/to:compare_actions</code></pre>
 <blockquote>
 <p><strong>Performance Note</strong>: The <code>unidiff</code> attribute defaults to <code>False</code> because generating unified diffs can be prohibitively slow for large actions with many inputs/outputs. The <code>cmpdiff</code> format (enabled by default) is much faster and provides good structural comparison for most use cases. Only enable <code>unidiff</code> if you need the traditional unified diff format and are willing to wait for the additional processing time.</p>
 </blockquote>
@@ -188,7 +188,7 @@ targets.</p>
 </li>
 </ul>
 <p>Example using mnemonic matching:</p>
-<pre><code lang="py">aquery_diff(
+<pre><code>aquery_diff(
     name = "compare_go_binaries",
     before = "old_binary.pb",
     after = "new_binary.pb",

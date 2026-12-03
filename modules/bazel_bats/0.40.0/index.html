@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.ded7c5f1.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.85b31b01.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.8a7a003c.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.b992290a.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.92241bce.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.5772d98e.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bazel_bats/0.40.0"></head>
 
 	<body style="margin: 0 auto">
@@ -94,12 +94,12 @@ change is tested on CI against the latest release of both supported major
 versions: bazel 8 and bazel 9.</p>
 <h3>Code changes</h3>
 <p>In your <code>BUILD.bazel</code> file add the following:</p>
-<pre><code lang="py">load("@bazel_bats//:rules.bzl", "bats_test")
-
-bats_test(
-  name = "hello_world_test",
-  srcs = ["hello_world.bats"],
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@bazel_bats//:rules.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"bats_test"</span><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">bats_test(</span></span>
+<span class="line"><span style="color:#E36209">  name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "hello_world_test"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">  srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"hello_world.bats"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>If your test would like to make use of the bats-assert extension
 (<code>assert_success</code>, <code>assert_failure</code>, <code>assert_output</code>, etc), simply add
 <code>uses_bats_assert = True</code> to your <code>bats_test()</code> target. This still requires
@@ -107,7 +107,7 @@ adding the appropriate <code>load</code> statements in your test file.</p>
 <h2>Examples</h2>
 <p>This repository is an example of a repo with BATS tests.  If you have <code>bazel</code>
 installed, you can try it out as follows:</p>
-<pre><code>git clone https://github.com/filmil/bazel-bats.git
+<pre><code lang="py">git clone https://github.com/filmil/bazel-bats.git
 cd bazel-bats
 bazel test //...</code></pre>
 <p>Feel free to take a look at the <code>WORKSPACE</code> file to see how your workspace file

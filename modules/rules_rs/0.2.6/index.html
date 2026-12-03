@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.086a9488.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.798a3d2c.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.17c7bc02.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.15b7ac8d.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.93416de6.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.8400b772.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_rs/0.2.6"></head>
 
 	<body style="margin: 0 auto">
@@ -152,16 +152,16 @@ available. Other stable versions and nightly toolchains continue to use
 <code>static.rust-lang.org</code>.</p>
 <p>Set <code>use_rust_redist = False</code> to download a toolchain and its configured
 rustfmt and rust-analyzer versions directly from <code>static.rust-lang.org</code>:</p>
-<pre><code lang="py">toolchains.toolchain(
-    edition = "2024",
-    version = "1.97.1",
-    use_rust_redist = False,
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">toolchains.toolchain(</span></span>
+<span class="line"><span style="color:#E36209">    edition</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "2024"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "1.97.1"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    use_rust_redist</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> False</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p><code>MODULE.bazel.lock</code> records the selected archive filenames and SHA-256 values.
 Existing <code>.tar.xz</code> archives remain locked to <code>static.rust-lang.org</code> after a
 redistributed release becomes available. Update the lockfile to use the new
 <code>.tar.zst</code> archives with:</p>
-<pre><code>bazel mod deps --lockfile_mode=update --repo_env=RULES_RS_RUST_REDIST_REFRESH=1
+<pre><code lang="py">bazel mod deps --lockfile_mode=update --repo_env=RULES_RS_RUST_REDIST_REFRESH=1
 bazel mod deps --lockfile_mode=update</code></pre>
 <p>The second command restores the normal environment before the updated lockfile
 is committed.</p>

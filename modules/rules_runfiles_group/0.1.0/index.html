@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.c937f516.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.54ed7b44.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.bf54b828.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.f9550d5f.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.1b6ad152.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.765ff55c.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_runfiles_group/0.1.0"></head>
 
 	<body style="margin: 0 auto">
@@ -209,17 +209,17 @@ dependencies such as exec-configured tools. A rule that gets runfiles from toolc
 <span class="line"><span style="color:#24292E">    },</span></span>
 <span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>and instantiate the describer rule once, next to the rule:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">foo_library_runfiles_group_describer(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "foo_library_runfiles_group_describer"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    visibility</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"//visibility:public"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">foo_library_runfiles_group_describer(
+    name = "foo_library_runfiles_group_describer",
+    visibility = ["//visibility:public"],
+)</code></pre>
 <p><code>_aspect_rule_hints</code> is shared: other aspects may register their own helpers in it. Entries
 without <code>RunfilesGroupDescriberInfo</code> are ignored; at most one entry may carry it.</p>
 <p>The describer is called by a packager's aspect with the target and the aspect's <code>ctx</code>, so rule
 attributes are under <code>ctx.rule.attr</code>.</p>
 <h3>Writing the describer</h3>
 <p>A describer returns <code>describe.node()</code>, which keeps two things <strong>separate</strong>:</p>
-<pre><code lang="py">def _describe_foo_library_runfiles(target, ctx):
+<pre><code>def _describe_foo_library_runfiles(target, ctx):
     return describe.node(
         # What this target ADDS: its own sources, its own actions' outputs.
         add = [describe.entry(

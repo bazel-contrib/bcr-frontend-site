@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.bcadbb05.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.429a23f1.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.46d1a88e.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.25e17c82.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.329e5498.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.2b3360a7.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_runfiles_group/0.1.0"></head>
 
 	<body style="margin: 0 auto">
@@ -168,15 +168,15 @@ splitting with no change to your <code>BUILD</code> files.</p>
 <p><strong>Customizing groups with <code>aspect_hints</code>.</strong> Rulesets may ship hint targets as mixins that adjust
 how groups are transformed — for example, one that drops the interpreter group because the base
 image already has it:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_foo//foo:hints.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"skip_interpreter"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">skip_interpreter(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "skip_interpreter"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">foo_binary(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "app"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    aspect_hints</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">":skip_interpreter"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#005CC5">    ...</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">load("@rules_foo//foo:hints.bzl", "skip_interpreter")
+
+skip_interpreter(name = "skip_interpreter")
+
+foo_binary(
+    name = "app",
+    aspect_hints = [":skip_interpreter"],
+    ...
+)</code></pre>
 <p>Hints work by attaching <code>RunfilesGroupTransformInfo</code>, which packaging rules pick up through an
 aspect; several can be combined on one target. See <a href="#the-finalize-step">the finalize step</a>.</p>
 <hr>
@@ -191,49 +191,49 @@ private attribute listing the attributes a packager's aspect should walk into. W
 ones to merge in from. Listing them is cheaper: on Bazel 9 the aspect then never visits implicit
 dependencies such as exec-configured tools. A rule that gets runfiles from toolchains lists their toolchain types in
 <code>_aspect_rule_hints</code> too (see <a href="#merging-in-from-toolchains">Merging in from toolchains</a>).</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_runfiles_group//runfiles_group:describe.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"describe"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#D73A49">def</span><span style="color:#6F42C1"> _describe_foo_library_runfiles</span><span style="color:#24292E">(target, ctx):</span></span>
-<span class="line"><span style="color:#005CC5">    ...</span><span style="color:#6A737D">  # see below</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">foo_library_runfiles_group_describer </span><span style="color:#D73A49">=</span><span style="color:#24292E"> describe.make_describer_rule(</span></span>
-<span class="line"><span style="color:#E36209">    describe</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> _describe_foo_library_runfiles,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">foo_library </span><span style="color:#D73A49">=</span><span style="color:#24292E"> rule(</span></span>
-<span class="line"><span style="color:#E36209">    implementation</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> _foo_library_impl,</span></span>
-<span class="line"><span style="color:#E36209">    attrs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> {</span></span>
-<span class="line"><span style="color:#005CC5">        ...</span></span>
-<span class="line"><span style="color:#032F62">        "_aspect_rule_hints"</span><span style="color:#24292E">: attr.label_list(</span><span style="color:#E36209">default</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [Label(</span><span style="color:#032F62">"//foo:foo_library_runfiles_group_describer"</span><span style="color:#24292E">)]),</span></span>
-<span class="line"><span style="color:#032F62">        "_runfiles_group_attrs"</span><span style="color:#24292E">: attr.string_list(</span><span style="color:#E36209">default</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"deps"</span><span style="color:#24292E">, </span><span style="color:#032F62">"data"</span><span style="color:#24292E">]),</span></span>
-<span class="line"><span style="color:#24292E">    },</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>load("@rules_runfiles_group//runfiles_group:describe.bzl", "describe")
+
+def _describe_foo_library_runfiles(target, ctx):
+    ...  # see below
+
+foo_library_runfiles_group_describer = describe.make_describer_rule(
+    describe = _describe_foo_library_runfiles,
+)
+
+foo_library = rule(
+    implementation = _foo_library_impl,
+    attrs = {
+        ...
+        "_aspect_rule_hints": attr.label_list(default = [Label("//foo:foo_library_runfiles_group_describer")]),
+        "_runfiles_group_attrs": attr.string_list(default = ["deps", "data"]),
+    },
+)</code></pre>
 <p>and instantiate the describer rule once, next to the rule:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">foo_library_runfiles_group_describer(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "foo_library_runfiles_group_describer"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    visibility</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"//visibility:public"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>foo_library_runfiles_group_describer(
+    name = "foo_library_runfiles_group_describer",
+    visibility = ["//visibility:public"],
+)</code></pre>
 <p><code>_aspect_rule_hints</code> is shared: other aspects may register their own helpers in it. Entries
 without <code>RunfilesGroupDescriberInfo</code> are ignored; at most one entry may carry it.</p>
 <p>The describer is called by a packager's aspect with the target and the aspect's <code>ctx</code>, so rule
 attributes are under <code>ctx.rule.attr</code>.</p>
 <h3>Writing the describer</h3>
 <p>A describer returns <code>describe.node()</code>, which keeps two things <strong>separate</strong>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#D73A49">def</span><span style="color:#6F42C1"> _describe_foo_library_runfiles</span><span style="color:#24292E">(target, ctx):</span></span>
-<span class="line"><span style="color:#D73A49">    return</span><span style="color:#24292E"> describe.node(</span></span>
-<span class="line"><span style="color:#6A737D">        # What this target ADDS: its own sources, its own actions' outputs.</span></span>
-<span class="line"><span style="color:#E36209">        add</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [describe.entry(</span></span>
-<span class="line"><span style="color:#E36209">            name</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> ctx.label,  </span><span style="color:#6A737D"># a per-target group</span></span>
-<span class="line"><span style="color:#E36209">            content</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> target[DefaultInfo].files,</span></span>
-<span class="line"><span style="color:#E36209">            kind</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "first_party"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">            merge_affinity</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_foo"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">        )],</span></span>
-<span class="line"><span style="color:#6A737D">        # What it merely MERGES IN, by attribute.</span></span>
-<span class="line"><span style="color:#E36209">        merge_from</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">            "deps"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">            describe.merge_from(</span><span style="color:#032F62">"data"</span><span style="color:#24292E">, </span><span style="color:#E36209">fallback</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "synthesize"</span><span style="color:#24292E">),</span></span>
-<span class="line"><span style="color:#24292E">        ],</span></span>
-<span class="line"><span style="color:#24292E">    )</span></span></code></pre>
+<pre><code>def _describe_foo_library_runfiles(target, ctx):
+    return describe.node(
+        # What this target ADDS: its own sources, its own actions' outputs.
+        add = [describe.entry(
+            name = ctx.label,  # a per-target group
+            content = target[DefaultInfo].files,
+            kind = "first_party",
+            merge_affinity = "rules_foo",
+        )],
+        # What it merely MERGES IN, by attribute.
+        merge_from = [
+            "deps",
+            describe.merge_from("data", fallback = "synthesize"),
+        ],
+    )</code></pre>
 <p>Never put a dependency's runfiles into <code>add</code>. The list of <code>add</code>-ed groups is used to describe runfiles groups added by the current target.
 This may include things like <code>srcs</code> of the target (for interpreted languages), or file generated by the target's actions.
 The <code>merge_from</code> list contains the attributes from which the current target merges runfiles into it's own runfiles obect.
@@ -308,7 +308,7 @@ the depset your rule already built — <code>target[DefaultInfo].files</code>, o
 empty filenames. Use it for those, and for contents you received from another rule — do not flatten
 an existing runfiles object to decide whether it could have been a depset.</p>
 <p>Packagers can handle either form using helper methods:</p>
-<pre><code lang="py">packager.files(content)          # returns depset of File for either input
+<pre><code>packager.files(content)          # returns depset of File for either input
 packager.runfiles(ctx, content)  # returns a runfiles object for either input
 packager.union(ctx, contents)    # several contents as one</code></pre>
 <h3>Merging in from attributes</h3>

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.bcadbb05.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.429a23f1.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.46d1a88e.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.25e17c82.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.329e5498.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.2b3360a7.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_ruby/1.0.0-rc2"></head>
 
 	<body style="margin: 0 auto">
@@ -264,19 +264,19 @@ Keep in mind, that it takes some time for compilation to complete.</p>
 binaries from <a href="https://github.com/bazel-contrib/portable-ruby">bazel-contrib/portable-ruby</a> instead of compiling from source. This significantly
 reduces installation time and ensures consistent, portable Ruby environments.</p>
 <p>To enable portable Ruby, set <code>portable_ruby = True</code> in your toolchain declaration:</p>
-<pre><code lang="py">ruby = use_extension("@rules_ruby//ruby:extensions.bzl", "ruby")
-ruby.toolchain(
-    name = "ruby",
-    portable_ruby = True,
-    version_file = "//:.ruby-version",
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">ruby </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_ruby//ruby:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"ruby"</span><span style="color:#24292E">)</span></span>
+<span class="line"><span style="color:#24292E">ruby.toolchain(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "ruby"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    portable_ruby</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> True</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    version_file</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:.ruby-version"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>This ruleset ships with <a href="https://github.com/bazel-contrib/rules_ruby/blob/71164b01d511372ae2eddf70ebfa3205c95f9b11/ruby/private/portable_ruby_checksums.bzl" target="_blank" rel="noopener noreferrer">default checksums</a> to securely download and properly cache
 the Ruby binaries. If you want to use Ruby version not available with ruleset release,
 you should use <code>portable_ruby_release_suffix</code> and <code>portable_ruby_checksums</code> attribute.</p>
 <p>We have provided the <code>generate_portable_ruby_checksums</code> utility to add/update these
 attributes for you. The utility needs to know the version of Ruby to download.
 By default, it will use the Ruby version specified in the <code>.ruby-version</code> file.</p>
-<pre><code>bazel run @rules_ruby//tools/generate_portable_ruby_checksums -- --ruby-version 3.4.11</code></pre>
+<pre><code lang="py">bazel run @rules_ruby//tools/generate_portable_ruby_checksums -- --ruby-version 3.4.11</code></pre>
 <p>After running the utility, the toolchain declaration in your <code>MODULE.bazel</code>
 should look something like the following:</p>
 <pre><code>ruby = use_extension("@rules_ruby//ruby:extensions.bzl", "ruby")

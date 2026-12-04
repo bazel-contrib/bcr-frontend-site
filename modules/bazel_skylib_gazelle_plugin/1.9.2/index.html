@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.908b0c5c.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.135b1765.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.5fdf0faa.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.0d60c511.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.8762ed7e.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.9b716c04.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bazel_skylib_gazelle_plugin/1.9.2"></head>
 
 	<body style="margin: 0 auto">
@@ -176,8 +176,8 @@ Starlark files and its dependencies for use in test targets and
 documentation generation.</p>
 <h2>Troubleshooting</h2>
 <p>If you try to use <code>unittest</code> and you get the following error:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">ERROR</span><span style="color:#24292E">: While resolving toolchains </span><span style="color:#D73A49">for</span><span style="color:#24292E"> target </span><span style="color:#D73A49">//</span><span style="color:#24292E">foo:bar: no matching toolchains found </span><span style="color:#D73A49">for</span><span style="color:#24292E"> types </span><span style="color:#D73A49">@</span><span style="color:#24292E">bazel_skylib</span><span style="color:#D73A49">//</span><span style="color:#24292E">toolchains:toolchain_type</span></span>
-<span class="line"><span style="color:#005CC5">ERROR</span><span style="color:#24292E">: Analysis of target </span><span style="color:#032F62">'//foo:bar'</span><span style="color:#24292E"> failed; build aborted: no matching toolchains found </span><span style="color:#D73A49">for</span><span style="color:#24292E"> types </span><span style="color:#D73A49">@</span><span style="color:#24292E">bazel_skylib</span><span style="color:#D73A49">//</span><span style="color:#24292E">toolchains:toolchain_type</span></span></code></pre>
+<pre><code lang="py">ERROR: While resolving toolchains for target //foo:bar: no matching toolchains found for types @bazel_skylib//toolchains:toolchain_type
+ERROR: Analysis of target '//foo:bar' failed; build aborted: no matching toolchains found for types @bazel_skylib//toolchains:toolchain_type</code></pre>
 <p>then you probably forgot to load and call <code>bazel_skylib_workspace()</code> in your
 <code>WORKSPACE</code> file.</p>
 <h3>Maintainer's guide</h3>
@@ -187,7 +187,7 @@ cutting a new release.</p>
 <p><code>bazel_skylib</code> ships with a <a href="https://github.com/bazelbuild/bazel-gazelle">gazelle</a>
 plugin to generate <code>bzl_library</code> entries in build files. To use this, in your
 <code>WORKSPACE</code>:</p>
-<pre><code lang="py">load("@bazel_skylib_gazelle_plugin//:workspace.bzl", "bazel_skylib_gazelle_plugin_workspace")
+<pre><code>load("@bazel_skylib_gazelle_plugin//:workspace.bzl", "bazel_skylib_gazelle_plugin_workspace")
 
 bazel_skylib_gazelle_plugin_workspace()
 

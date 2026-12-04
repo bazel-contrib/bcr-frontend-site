@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.bbd6529a.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.4dbba94e.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.908b0c5c.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.135b1765.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.578e8ec1.js" defer=""></script>
-		<script src="/registry.5c74e01c.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.8762ed7e.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/aws_sdk/1.11.876.bcr.6"></head>
 
 	<body style="margin: 0 auto">
@@ -148,19 +148,19 @@ If you do enable it, install zlib as follows:</p>
 <p>You must install the <a href="https://mac.install.guide/commandlinetools/4.html">xcode command line tools</a>. This is required for Apple clang and gcc. This also installs libcurl as well.</p>
 <blockquote>
 <p>:warning: If you are using macOS Sonoma, there is a <a href="https://github.com/aws/aws-sdk-cpp/issues/2804">known issue</a> where using libcurl version 8.4.0 on macOS can lead to issues. <a href="https://github.com/curl/curl/issues/12525">This issue is being tracked with curl and Apple</a>. In the meanwhile, please use an updated version of <a href="https://formulae.brew.sh/formula/curl">curl from Homebrew</a>. You can include this in your project via the CMAKE_PREFIX_PATH.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_PREFIX_PATH</span><span style="color:#D73A49">=</span><span style="color:#032F62">"/opt/homebrew/opt/curl/"</span><span style="color:#24292E"> \</span></span>
-<span class="line"><span style="color:#D73A49"> -</span><span style="color:#005CC5">DAUTORUN_UNIT_TESTS</span><span style="color:#D73A49">=</span><span style="color:#005CC5">OFF</span><span style="color:#24292E"> \</span></span>
-<span class="line"><span style="color:#D73A49"> -</span><span style="color:#005CC5">DBUILD_ONLY</span><span style="color:#D73A49">=</span><span style="color:#032F62">"s3"</span><span style="color:#24292E"> \</span></span>
-<span class="line"><span style="color:#D73A49"> -</span><span style="color:#005CC5">DCMAKE_INSTALL_PREFIX</span><span style="color:#D73A49">=</span><span style="color:#032F62">"~/sdk-install"</span><span style="color:#24292E"> \</span></span>
-<span class="line"><span style="color:#24292E"> ..</span></span></code></pre>
+<pre><code lang="py">cmake -DCMAKE_PREFIX_PATH="/opt/homebrew/opt/curl/" \
+ -DAUTORUN_UNIT_TESTS=OFF \
+ -DBUILD_ONLY="s3" \
+ -DCMAKE_INSTALL_PREFIX="~/sdk-install" \
+ ..</code></pre>
 </blockquote>
 <h3>Building for Android</h3>
 <p>To build for Android, add <code>-DTARGET_ARCH=ANDROID</code> to your CMake command line. Currently, we support Android APIs from 19 to 28 with Android NDK 19c, and we are using the built-in CMake toolchain file supplied by Android NDK, assuming you have the appropriate environment variables (ANDROID_NDK) set.</p>
 <h5>Android on Windows</h5>
 <p>Building for Android on Windows requires some additional setup. In particular, you will need to run CMake from a Visual Studio developer command prompt (2015 or higher). Additionally, you will need 'git' and 'patch' in your path. If you have Git installed on a Windows system, then the patch is likely found in a sibling directory (.../Git/usr/bin/). Once you've verified these requirements, your CMake command line will change slightly to use nmake:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">-</span><span style="color:#24292E">G </span><span style="color:#032F62">"NMake Makefiles"</span><span style="color:#B31D28;font-style:italic"> `</span><span style="color:#D73A49;font-style:italic">-</span><span style="color:#005CC5;font-style:italic">DTARGET_ARCH</span><span style="color:#B31D28;font-style:italic">=</span><span style="color:#005CC5;font-style:italic">ANDROID</span><span style="color:#B31D28;font-style:italic">`</span><span style="color:#D73A49"> &lt;</span><span style="color:#24292E">other options</span><span style="color:#D73A49">&gt;</span><span style="color:#24292E"> ..</span></span></code></pre>
+<pre><code>cmake -G "NMake Makefiles" `-DTARGET_ARCH=ANDROID` &lt;other options&gt; ..</code></pre>
 <p>Nmake builds targets in a serial fashion. To make things quicker, we recommend installing JOM as an alternative to nmake and then changing the CMake invocation to:</p>
-<pre><code lang="py">cmake -G "NMake Makefiles JOM" `-DTARGET_ARCH=ANDROID` &lt;other options&gt; ..</code></pre>
+<pre><code>cmake -G "NMake Makefiles JOM" `-DTARGET_ARCH=ANDROID` &lt;other options&gt; ..</code></pre>
 <h3>Building aws-sdk-cpp - Using vcpkg</h3>
 <p>You can download and install aws-sdk-cpp using the <a href="https://github.com/Microsoft/vcpkg">vcpkg</a> dependency manager:</p>
 <pre><code>git clone https://github.com/Microsoft/vcpkg.git

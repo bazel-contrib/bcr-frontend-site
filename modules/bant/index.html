@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.bf8c8922.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.69676cbd.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.119a6dc2.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.d3f8f8f6.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.7f5bbbac.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.2d4588f0.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bant/0.3.7"></head>
 
 	<body style="margin: 0 auto">
@@ -179,9 +179,9 @@ C++ targets.</p>
 would use, and is missing virtual includes (provided by <code>cc_library()</code> with
 <code>include_prefix</code>) so less accurate than tools that make use of bazel actions,
 but should work pretty well for a typical bazel project already.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bant </span><span style="color:#005CC5">compile</span><span style="color:#D73A49">-</span><span style="color:#24292E">flags </span><span style="color:#D73A49">-</span><span style="color:#24292E">o compile_flags.txt</span></span>
-<span class="line"><span style="color:#6A737D">  # or</span></span>
-<span class="line"><span style="color:#24292E">  bant compilation</span><span style="color:#D73A49">-</span><span style="color:#24292E">db </span><span style="color:#D73A49">-</span><span style="color:#24292E">o compile_commands.json</span></span></code></pre>
+<pre><code lang="py">bant compile-flags -o compile_flags.txt
+  # or
+  bant compilation-db -o compile_commands.json</code></pre>
 <p>If you inspect these files: the path to external includes in the compilation
 db are <code>-Ibazel-out/../../../external/whateverproject</code>; this relative
 path keeps it independent of any current compilation mode.</p>
@@ -196,7 +196,7 @@ and another that you can do yourself.</p>
 a fully qualified path via <code>$(bazel info output_base)/external</code>. This two fairly
 long lines per project of course bloats the file and makes one of the paths
 very specific, e.g.</p>
-<pre><code lang="py">-Ibazel-out/../../../external/abseil-cpp+
+<pre><code>-Ibazel-out/../../../external/abseil-cpp+
 -I/home/thatsme/.cache/bazel/_bazel_thatsme/d8e5873f4b04d39dda1961c00487a963/external/abseil-cpp+</code></pre>
 <h4>Using symbolic link external/</h4>
 <p>There is a simple work-around you can do: by creating a toplevel symbolic

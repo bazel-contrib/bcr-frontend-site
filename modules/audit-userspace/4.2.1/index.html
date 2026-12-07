@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.2008d474.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.7638e8c6.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.30a77aa8.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.605ed569.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.13d1072c.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.a323e1fb.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/audit-userspace/4.2.1"></head>
 
 	<body style="margin: 0 auto">
@@ -156,20 +156,20 @@ an init script for OpenRC.</p>
 <p>The main point is that if you use systemctl and only systemctl to manage auditd, you not in compliance with security standards that require monitoring the configuration of the audit trail.</p>
 <h2>RULES</h2>
 <p>The audit package comes with pre-written rules. For audit-3.x, they should be located in /usr/share/audit/sample-rules. For audit-4.x, they should be located in /usr/share/audit-rules. These rules should be close enough most of the time. To use them, copy select rules to /etc/auditd/rules.d. If you look at the rules, you will notice that the filenames begin with a number. This number has the following suggested meaning:</p>
-<pre><code lang="py">10 - Kernel and auditctl configuration
-20 - Rules that could match general rules - but we want a different match (override)
-30 - Main rules
-40 - Optional rules
-50 - Server Specific rules
-70 - System local rules
-90 - Finalize (immutable)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">10</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> Kernel </span><span style="color:#D73A49">and</span><span style="color:#24292E"> auditctl configuration</span></span>
+<span class="line"><span style="color:#005CC5">20</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> Rules that could match general rules </span><span style="color:#D73A49">-</span><span style="color:#24292E"> but we want a different match (override)</span></span>
+<span class="line"><span style="color:#005CC5">30</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> Main rules</span></span>
+<span class="line"><span style="color:#005CC5">40</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> Optional rules</span></span>
+<span class="line"><span style="color:#005CC5">50</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> Server Specific rules</span></span>
+<span class="line"><span style="color:#005CC5">70</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> System local rules</span></span>
+<span class="line"><span style="color:#005CC5">90</span><span style="color:#D73A49"> -</span><span style="color:#24292E"> Finalize (immutable)</span></span></code></pre>
 <p>The rules are meant to be used by the augenrules program. The augenrules program expects rules to be located in /etc/audit/rules.d. The rules will get processed in a specific order based on their natural sort order. The kernel's rule engine uses a first match wins strategy. So, the order of the rules matters.</p>
 <p>The sample rules are not meant to be used all at the same time. They are pieces of a policy that should be thought out and individual files copied to /etc/audit/rules.d/ For example, if you wanted to set a system up in the STIG configuration, copy rules 10-base-config, 30-stig, 31-privileged, and 99-finalize. You can add more if you like. But these 4 files are a baseline policy.</p>
 <p>If you want to learn more about writing custom rules, look for the audit.rules and auditctl man pages.</p>
 <h2>EVENTS</h2>
 <p>The audit events come in two flavors: simple and compound. A simple event is sent from a trusted application such as sshd. It has only one record in the event. A compound event has multiple records in the same event. These multiple records are considered to be in the same event because they have the same timestamp and serial number.</p>
 <p>Audit events all start with the following preamble:</p>
-<pre><code>type=&lt;something&gt; msg=audit(1679598373.352:1256072):</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">type</span><span style="color:#D73A49">=&lt;</span><span style="color:#24292E">something</span><span style="color:#D73A49">&gt;</span><span style="color:#24292E"> msg</span><span style="color:#D73A49">=</span><span style="color:#24292E">audit(</span><span style="color:#005CC5">1679598373.352</span><span style="color:#24292E">:</span><span style="color:#005CC5">1256072</span><span style="color:#24292E">):</span></span></code></pre>
 <p>The first item is the record type. This tells you what kind of information and the meaning of the record is. Next there is a msg=audit field which has parenthesis. Inside it is the time since the epoch in seconds, a millisecond time, and a serial number. The millisecond is used to separate events within the same second. The serial number is used to separate events within the same millisecond.</p>
 <p>After the time stamp comes fields that are in key=value format. What these field are varies by record type. But the overall event should have the following:</p>
 <ul>
@@ -193,46 +193,46 @@ an init script for OpenRC.</p>
 <h2>SEARCHING AND REPORTING FROM LOGS</h2>
 <p>The intended way to view audit events is by using the ausearch program. Audit events are not serialized in the kernel and could be interlaced and out of order. To straighten this out, ausearch/aureport/auparse all put the records on a holding list until the event is complete. It then emits them in sequential order so they are presented in numeric order.</p>
 <p>Some fields are searchable. Typically you will search for a specific kind of event, a specific process, a specific file, or a specific user. The ausearch man page details all the different options. Here are some example searches:</p>
-<pre><code>Searching for bad logins:
-ausearch -m USER_LOGIN --success no -i
-
-Searching for events on shadow file today:
-ausearch --start today -f shadow -i
-
-Searching for failed file opens for user acct 1000:
-ausearch -m PATH --success no --syscall open --loginuid 1000 -i</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">Searching </span><span style="color:#D73A49">for</span><span style="color:#24292E"> bad logins:</span></span>
+<span class="line"><span style="color:#24292E">ausearch </span><span style="color:#D73A49">-</span><span style="color:#24292E">m </span><span style="color:#005CC5">USER_LOGIN</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">success no </span><span style="color:#D73A49">-</span><span style="color:#24292E">i</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Searching </span><span style="color:#D73A49">for</span><span style="color:#24292E"> events on shadow </span><span style="color:#E36209">file</span><span style="color:#24292E"> today:</span></span>
+<span class="line"><span style="color:#24292E">ausearch </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start today </span><span style="color:#D73A49">-</span><span style="color:#24292E">f shadow </span><span style="color:#D73A49">-</span><span style="color:#24292E">i</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Searching </span><span style="color:#D73A49">for</span><span style="color:#24292E"> failed </span><span style="color:#E36209">file</span><span style="color:#24292E"> opens </span><span style="color:#D73A49">for</span><span style="color:#24292E"> user acct </span><span style="color:#005CC5">1000</span><span style="color:#24292E">:</span></span>
+<span class="line"><span style="color:#24292E">ausearch </span><span style="color:#D73A49">-</span><span style="color:#24292E">m </span><span style="color:#005CC5">PATH</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">success no </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">syscall </span><span style="color:#005CC5">open</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">loginuid </span><span style="color:#005CC5">1000</span><span style="color:#D73A49"> -</span><span style="color:#24292E">i</span></span></code></pre>
 <p>Sometimes you want summary information. In this case you would want to use the aureport program. It can summarize all of the searchable kinds of fields. It can also pick out all of a kind of data without summary so that you can later use ausearch to see the full event. Below are some examples of using aureport:</p>
-<pre><code>Monthly summary report:
-aureport --start this-month --summary
-
-Files accessed today summary:
-aureport --start today --file --summary
-
-Syscall events summarized by key:
-aureport --start today --key --summary
-
-All account modifications this month:
-aureport --start this-month --mods -i
-
-Report all log files and their time range:
-aureport -t</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">Monthly summary report:</span></span>
+<span class="line"><span style="color:#24292E">aureport </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start this</span><span style="color:#D73A49">-</span><span style="color:#24292E">month </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">summary</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Files accessed today summary:</span></span>
+<span class="line"><span style="color:#24292E">aureport </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start today </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#E36209">file</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">summary</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Syscall events summarized by key:</span></span>
+<span class="line"><span style="color:#24292E">aureport </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start today </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">key </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">summary</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">All account modifications this month:</span></span>
+<span class="line"><span style="color:#24292E">aureport </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start this</span><span style="color:#D73A49">-</span><span style="color:#24292E">month </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">mods </span><span style="color:#D73A49">-</span><span style="color:#24292E">i</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Report </span><span style="color:#005CC5">all</span><span style="color:#24292E"> log files </span><span style="color:#D73A49">and</span><span style="color:#24292E"> their time </span><span style="color:#005CC5">range</span><span style="color:#24292E">:</span></span>
+<span class="line"><span style="color:#24292E">aureport </span><span style="color:#D73A49">-</span><span style="color:#24292E">t</span></span></code></pre>
 <p>Sometimes aureport provides too much information. You might want a summary of files accessed by a specific user. In this case, you can combine ausearch and aureport to get the information you need. The main trick to remember is that the output of ausearch has to be in the "raw" format. For example:</p>
-<pre><code>Summary of files accessed by uid 1000
-ausearch --start today --auid 1000 --raw | aureport --file --summary
-
-Summary of files accessed by vi
-ausearch --start this-week -x vi --raw | aureport --file --summary
-
-Summary of programs with files access associated with the unsuccessful-access key
-ausearch --start this-month --key unsuccessful-access --raw | aureport -x --summary -i
-
-Hosts user logged in from
-ausearch --start this-week -m user_login --raw | aureport --host --summary</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">Summary of files accessed by uid </span><span style="color:#005CC5">1000</span></span>
+<span class="line"><span style="color:#24292E">ausearch </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start today </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">auid </span><span style="color:#005CC5">1000</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">raw </span><span style="color:#D73A49">|</span><span style="color:#24292E"> aureport </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#E36209">file</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">summary</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Summary of files accessed by vi</span></span>
+<span class="line"><span style="color:#24292E">ausearch </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start this</span><span style="color:#D73A49">-</span><span style="color:#24292E">week </span><span style="color:#D73A49">-</span><span style="color:#24292E">x vi </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">raw </span><span style="color:#D73A49">|</span><span style="color:#24292E"> aureport </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#E36209">file</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">summary</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Summary of programs </span><span style="color:#D73A49">with</span><span style="color:#24292E"> files access associated </span><span style="color:#D73A49">with</span><span style="color:#24292E"> the unsuccessful</span><span style="color:#D73A49">-</span><span style="color:#24292E">access key</span></span>
+<span class="line"><span style="color:#24292E">ausearch </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start this</span><span style="color:#D73A49">-</span><span style="color:#24292E">month </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">key unsuccessful</span><span style="color:#D73A49">-</span><span style="color:#24292E">access </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">raw </span><span style="color:#D73A49">|</span><span style="color:#24292E"> aureport </span><span style="color:#D73A49">-</span><span style="color:#24292E">x </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">summary </span><span style="color:#D73A49">-</span><span style="color:#24292E">i</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">Hosts user logged </span><span style="color:#D73A49">in</span><span style="color:#D73A49"> from</span></span>
+<span class="line"><span style="color:#24292E">ausearch </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">start this</span><span style="color:#D73A49">-</span><span style="color:#24292E">week </span><span style="color:#D73A49">-</span><span style="color:#24292E">m user_login </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">raw </span><span style="color:#D73A49">|</span><span style="color:#24292E"> aureport </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">host </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">summary</span></span></code></pre>
 <p>The ausearch program also has a couple more tricks worth knowing about. It has an option, --format, which can take "csv" or "text" as options. In the case of csv, it will emit a condensed audit event normalized to be suitable as a Comma Separated Value file. In this format, you can take the audit logs and do data science queries using Excel/Sheets, python/pandas, or the R programming language.</p>
 <p>The other option, text, can be used to turn the audit events into simple sentences that describe what the event means. There are times when it doesn't have a mapping because the event is new. In those cases, the event may not make sense until the software is updated.</p>
 <h2>PERFORMANCE AND MONITORING</h2>
 <p>The audit system can output two sets of data to let you know how it's doing. The first method is to use:</p>
-<pre><code>auditctl -s</code></pre>
+<pre><code lang="py">auditctl -s</code></pre>
 <p>This outputs some basic information such as the kernel backlog size, the current backlog, and how many events have been lost. The backlog size is the size of the queue in records that the kernel can hold waiting for auditd to collect them. This should be around 8k or larger for a system that really does auditing. If you use the audit system to casually collect SELinux AVC's, then you can go lower to something like 256.</p>
 <p>The current backlog tells you how many events are awaiting delivery to auditd at that instant. This number should normally be low - less than 10. If this is getting bigger and approaching the backlog limit in size, then you have a problem to look into. Either you are generating too many events (rules need adjusting) or an auditd plugin is taking too long to dequeue records. The auditd daemon is very fast at writing records to disk and can handle thousands per second.</p>
 <p>Another way to check performance is to use</p>

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.2008d474.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.7638e8c6.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.30a77aa8.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.605ed569.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.13d1072c.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.a323e1fb.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_pyrefly/0.1.0"></head>
 
 	<body style="margin: 0 auto">
@@ -102,10 +102,10 @@ Pyrefly GitHub release location.</p>
 <span class="line"></span>
 <span class="line"><span style="color:#24292E">pyrefly_aspect </span><span style="color:#D73A49">=</span><span style="color:#24292E"> pyrefly()</span></span></code></pre>
 <p>Register it in <code>.bazelrc</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">build:pyrefly </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">aspects</span><span style="color:#D73A49">=//</span><span style="color:#24292E">tools:aspects.bzl</span><span style="color:#D73A49">%</span><span style="color:#24292E">pyrefly_aspect</span></span>
-<span class="line"><span style="color:#24292E">build:pyrefly </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">output_groups</span><span style="color:#D73A49">=</span><span style="color:#24292E">pyrefly</span></span></code></pre>
+<pre><code lang="py">build:pyrefly --aspects=//tools:aspects.bzl%pyrefly_aspect
+build:pyrefly --output_groups=pyrefly</code></pre>
 <p>Then run:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel build </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">config</span><span style="color:#D73A49">=</span><span style="color:#24292E">pyrefly </span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span></span></code></pre>
+<pre><code>bazel build --config=pyrefly //...</code></pre>
 <p>Use <code>--output_groups=+pyrefly</code> only when you also want Bazel to build the
 targets' normal outputs. For type-check-only runs, <code>--output_groups=pyrefly</code>
 keeps unrelated build failures out of the Pyrefly pass.</p>
@@ -172,7 +172,7 @@ is not enough for a workspace.</p>
 <p><code>error_severities</code> maps Pyrefly error-kind names to the same four severity
 values accepted by <code>min_severity</code>. Suppression tags take precedence over opt-in
 tags. For example:</p>
-<pre><code lang="py">pyrefly_aspect = pyrefly(
+<pre><code>pyrefly_aspect = pyrefly(
     color = "auto",
     error_severities = {"bad-assignment": "error"},
     min_severity = "warn",

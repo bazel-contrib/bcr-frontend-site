@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.2008d474.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.7638e8c6.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.30a77aa8.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.605ed569.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.13d1072c.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.a323e1fb.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_rs/0.2.6"></head>
 
 	<body style="margin: 0 auto">
@@ -86,45 +86,45 @@ It provides a redistribution of the core compilation rules from <code>rules_rust
 </ul>
 <h1>Installation And Configuration</h1>
 <p>Add <code>rules_rs</code> to <code>MODULE.bazel</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_rs"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.1.3"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">bazel_dep(name = "rules_rs", version = "0.1.3")</code></pre>
 <h2>Paved Path</h2>
 <p>This is the default setup for new users. It provisions the patched <code>rules_rust</code>, registers <code>rules_rs</code> Rust toolchains, sets explicit host platforms, and resolves Cargo dependencies against <code>rules_rs</code> platforms.</p>
 <h3><code>MODULE.bazel</code></h3>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_rs"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.1.3"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "llvm"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.8.25"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "platforms"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "1.1.0"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">toolchains </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_rs//rs/toolchains:module_extension.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"toolchains"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">toolchains.toolchain(</span></span>
-<span class="line"><span style="color:#E36209">    edition</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "2024"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "1.92.0"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(toolchains, </span><span style="color:#032F62">"default_rust_toolchains"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># This extension is optional but can help keep existing `@rules_rust` references working.</span></span>
-<span class="line"><span style="color:#24292E">rules_rust </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_rs//rs:rules_rust.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"rules_rust"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(rules_rust, </span><span style="color:#032F62">"rules_rust"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span></span>
-<span class="line"><span style="color:#032F62">    "@default_rust_toolchains//..."</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">    "@llvm//toolchain:all"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">crate </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_rs//rs:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"crate"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">crate.from_cargo(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "crates"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    cargo_lock</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:Cargo.lock"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    cargo_toml</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:Cargo.toml"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    platform_triples</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">        "aarch64-apple-darwin"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "aarch64-pc-windows-msvc"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "aarch64-unknown-linux-gnu"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "x86_64-apple-darwin"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "x86_64-pc-windows-msvc"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "x86_64-unknown-linux-gnu"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">    ],</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(crate, </span><span style="color:#032F62">"crates"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>bazel_dep(name = "rules_rs", version = "0.1.3")
+bazel_dep(name = "llvm", version = "0.8.25")
+bazel_dep(name = "platforms", version = "1.1.0")
+
+toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
+toolchains.toolchain(
+    edition = "2024",
+    version = "1.92.0",
+)
+use_repo(toolchains, "default_rust_toolchains")
+
+# This extension is optional but can help keep existing `@rules_rust` references working.
+rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
+use_repo(rules_rust, "rules_rust")
+
+register_toolchains(
+    "@default_rust_toolchains//...",
+    "@llvm//toolchain:all",
+)
+
+crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.from_cargo(
+    name = "crates",
+    cargo_lock = "//:Cargo.lock",
+    cargo_toml = "//:Cargo.toml",
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(crate, "crates")</code></pre>
 <p><code>platform_triples</code> should include every exec and target triple that can participate in the build. For the common case, include the host triples you use locally and in CI plus the target triples you build for.</p>
 <p>To package the Rust standard library's copyright notices alongside a binary, add
 <code>@default_rust_toolchains//:library_notice</code> to the packaging rule's inputs.
@@ -152,16 +152,16 @@ available. Other stable versions and nightly toolchains continue to use
 <code>static.rust-lang.org</code>.</p>
 <p>Set <code>use_rust_redist = False</code> to download a toolchain and its configured
 rustfmt and rust-analyzer versions directly from <code>static.rust-lang.org</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">toolchains.toolchain(</span></span>
-<span class="line"><span style="color:#E36209">    edition</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "2024"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "1.97.1"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    use_rust_redist</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> False</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>toolchains.toolchain(
+    edition = "2024",
+    version = "1.97.1",
+    use_rust_redist = False,
+)</code></pre>
 <p><code>MODULE.bazel.lock</code> records the selected archive filenames and SHA-256 values.
 Existing <code>.tar.xz</code> archives remain locked to <code>static.rust-lang.org</code> after a
 redistributed release becomes available. Update the lockfile to use the new
 <code>.tar.zst</code> archives with:</p>
-<pre><code lang="py">bazel mod deps --lockfile_mode=update --repo_env=RULES_RS_RUST_REDIST_REFRESH=1
+<pre><code>bazel mod deps --lockfile_mode=update --repo_env=RULES_RS_RUST_REDIST_REFRESH=1
 bazel mod deps --lockfile_mode=update</code></pre>
 <p>The second command restores the normal environment before the updated lockfile
 is committed.</p>

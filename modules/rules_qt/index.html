@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.200ef776.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.b498e115.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.40537b42.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.0f718f12.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.82da386d.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.44a4aa3b.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_qt/0.0.8"></head>
 
 	<body style="margin: 0 auto">
@@ -91,32 +91,32 @@ The current used version of Bazel is defined in <a href="https://github.com/Vert
 <p>On Linux, you also need to install the following system packages, which provide the symbols needed for linking
 (the CI installs the same list). Without them, linking fails with errors like
 <code>libEGL.so.1, needed by libQt6Gui.so, not found</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">sudo apt</span><span style="color:#D73A49">-</span><span style="color:#24292E">get update </span><span style="color:#B31D28;font-style:italic">&amp;&amp;</span><span style="color:#24292E"> \</span></span>
-<span class="line"><span style="color:#24292E">sudo apt</span><span style="color:#D73A49">-</span><span style="color:#24292E">get install </span><span style="color:#D73A49">-</span><span style="color:#24292E">y  \</span></span>
-<span class="line"><span style="color:#24292E">  libegl</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libegl1</span><span style="color:#D73A49">-</span><span style="color:#24292E">mesa</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libfontconfig1</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libgl</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libgl1</span><span style="color:#D73A49">-</span><span style="color:#24292E">mesa</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libpcsclite</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libpulse</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libva</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libx11</span><span style="color:#D73A49">-</span><span style="color:#24292E">xcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">cursor</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">icccm4</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">image0</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">keysyms1</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">randr0</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">render</span><span style="color:#D73A49">-</span><span style="color:#24292E">util0</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">shape0</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">sync</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxcb</span><span style="color:#D73A49">-</span><span style="color:#24292E">xfixes0</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxkbcommon</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev \</span></span>
-<span class="line"><span style="color:#24292E">  libxkbcommon</span><span style="color:#D73A49">-</span><span style="color:#24292E">x11</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev</span></span></code></pre>
+<pre><code lang="py">sudo apt-get update &amp;&amp; \
+sudo apt-get install -y  \
+  libegl-dev \
+  libegl1-mesa-dev \
+  libfontconfig1-dev \
+  libgl-dev \
+  libgl1-mesa-dev \
+  libpcsclite-dev \
+  libpulse-dev \
+  libva-dev \
+  libx11-xcb-dev \
+  libxcb-cursor-dev \
+  libxcb-icccm4-dev \
+  libxcb-image0-dev \
+  libxcb-keysyms1-dev \
+  libxcb-randr0-dev \
+  libxcb-render-util0-dev \
+  libxcb-shape0-dev \
+  libxcb-sync-dev \
+  libxcb-xfixes0-dev \
+  libxkbcommon-dev \
+  libxkbcommon-x11-dev</code></pre>
 <p><strong>Checkout, build, and run:</strong></p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">git clone https:</span><span style="color:#D73A49">//</span><span style="color:#24292E">github.com</span><span style="color:#D73A49">/</span><span style="color:#24292E">Vertexwahn</span><span style="color:#D73A49">/</span><span style="color:#24292E">rules_qt6</span></span>
-<span class="line"><span style="color:#24292E">cd rules_qt6</span><span style="color:#D73A49">/</span><span style="color:#24292E">tests</span></span>
-<span class="line"><span style="color:#24292E">bazel run </span><span style="color:#D73A49">//</span><span style="color:#24292E">hello_world:hello_world</span></span></code></pre>
+<pre><code>git clone https://github.com/Vertexwahn/rules_qt6
+cd rules_qt6/tests
+bazel run //hello_world:hello_world</code></pre>
 <p><strong>Expected output</strong></p>
 <p>The expected output should be similar (depending on your platform) to the following screenshots:</p>
 <p><em>Windows</em></p>
@@ -203,13 +203,13 @@ With Visual Studio, you need to set <code>/std:c++17</code> (or newer) and <code
 the <a href="https://github.com/Vertexwahn/rules_qt6/blob/8a6d4cea7d95f7b39c12777c7231f021565b64cb/tests/.bazelrc" target="_blank" rel="noopener noreferrer"><code>.bazelrc</code></a> of the tests shows the settings that are used to test these rules.</p>
 <h2>Usage</h2>
 <p>Add to your <code>MODULE.bazel</code> file:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_qt"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.0.8"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Optional - selects the Qt version (default: the newest supported Qt LTS release)</span></span>
-<span class="line"><span style="color:#24292E">qt </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_qt//extension:qt.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"fetch"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">qt.install(</span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "6.12.1"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>bazel_dep(name = "rules_qt", version = "0.0.8")
+
+# Optional - selects the Qt version (default: the newest supported Qt LTS release)
+qt = use_extension("@rules_qt//extension:qt.bzl", "fetch")
+qt.install(version = "6.12.1")</code></pre>
 <p>The Qt toolchains (moc, rcc, and uic) are registered by rules_qt. Use the rules in your <code>BUILD.bazel</code> files:</p>
-<pre><code lang="py">load("@rules_qt//:qt.bzl", "qt_cc_binary")
+<pre><code>load("@rules_qt//:qt.bzl", "qt_cc_binary")
 
 qt_cc_binary(
     name = "hello_world",

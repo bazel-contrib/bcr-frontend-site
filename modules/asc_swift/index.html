@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.8e1f127e.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.8996d060.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.756a9548.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.dfbf1811.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.54e7069e.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.aa758883.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/asc_swift/1.7.1"></head>
 
 	<body style="margin: 0 auto">
@@ -110,17 +110,17 @@
 <h2>Usage</h2>
 <h3>Authentication</h3>
 <p>Neither the App Store Connect API nor Enterprise Program API have any methods that allow for unauthorized requests. To make it easy to authenticate with App Store Connect, this library offers the aforementioned <code>JWT</code> type to handle signing and rotating JSON Web Tokens automatically when they expire. For example:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#D73A49">import</span><span style="color:#24292E"> AppStoreConnect</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">let privateKey </span><span style="color:#D73A49">=</span><span style="color:#D73A49"> try</span><span style="color:#005CC5"> JWT</span><span style="color:#24292E">.PrivateKey(contentsOf: URL(filePath: </span><span style="color:#032F62">"..."</span><span style="color:#24292E">))</span></span>
-<span class="line"><span style="color:#24292E">let client </span><span style="color:#D73A49">=</span><span style="color:#24292E"> AppStoreConnectClient(</span></span>
-<span class="line"><span style="color:#24292E">    authenticator: JWT(</span></span>
-<span class="line"><span style="color:#24292E">        keyID: </span><span style="color:#032F62">"..."</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">        issuerID: </span><span style="color:#032F62">"..."</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">        expiryDuration: </span><span style="color:#005CC5">20</span><span style="color:#D73A49"> *</span><span style="color:#005CC5"> 60</span><span style="color:#24292E">, </span><span style="color:#D73A49">//</span><span style="color:#005CC5"> 20</span><span style="color:#24292E"> minutes</span></span>
-<span class="line"><span style="color:#24292E">        privateKey: privateKey</span></span>
-<span class="line"><span style="color:#24292E">    )</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">import AppStoreConnect
+
+let privateKey = try JWT.PrivateKey(contentsOf: URL(filePath: "..."))
+let client = AppStoreConnectClient(
+    authenticator: JWT(
+        keyID: "...",
+        issuerID: "...",
+        expiryDuration: 20 * 60, // 20 minutes
+        privateKey: privateKey
+    )
+)</code></pre>
 <div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></g></svg>Note</p>
 <p><code>JWT</code> instances are bound to the API they are intended for, as credentials are not portable between teams. The designated default is the App Store Connect API. To use the Enterprise Program API, provide <code>api: .enterpriseProgram</code> as the first argument to the <code>JWT</code> initializer.</p>
 </div>
@@ -129,7 +129,7 @@
 <p>In many cases where the API would respond with an error, the API will include an <code>ErrorResponse</code> object describing the failure in detail. This object also contains properties that can be used to diagnose the root cause of issues if they are due to malformed requests. If the API responds with an error, <code>AppStoreConnectClient</code> will throw <code>Response.Error.requestFailure</code> for your consideration. This error contains the <code>ErrorResponse</code> returned from the API, the HTTP status code, and the underlying response.</p>
 <p>Additionally, Apple imposes a rate limit on all API clients. If the API produces a rate limit error, <code>AppStoreConnectClient</code> will throw <code>Response.Error.rateLimitExceeded</code> for your convenience. This error contains the <code>ErrorResponse</code> returned from the API, a <code>Response.Rate</code> containing call limit and remaining call information, and the underlying response.</p>
 <p>For example:</p>
-<pre><code lang="py">do {
+<pre><code>do {
     let apps = try await client.send(Resources.v1.apps.get())
 } catch Response.Error.requestFailure(let error, let statusCode, let response) {
     print("Received an error: \(error)")

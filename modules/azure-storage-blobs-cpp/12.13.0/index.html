@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.147433a5.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.bc271e8a.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.bf8c8922.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.69676cbd.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.7b388d4e.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.7f5bbbac.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/azure-storage-blobs-cpp/12.13.0"></head>
 
 	<body style="margin: 0 auto">
@@ -113,16 +113,16 @@
 <ul>
 <li>Replace the contents of <code>CMakeLists.txt</code> with the following:</li>
 </ul>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cmake_minimum_required(</span><span style="color:#005CC5">VERSION</span><span style="color:#005CC5"> 3.10</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">project(HelloWorld)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">find_package(azure</span><span style="color:#D73A49">-</span><span style="color:#24292E">identity</span><span style="color:#D73A49">-</span><span style="color:#24292E">cpp </span><span style="color:#005CC5">CONFIG</span><span style="color:#005CC5"> REQUIRED</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">find_package(azure</span><span style="color:#D73A49">-</span><span style="color:#24292E">storage</span><span style="color:#D73A49">-</span><span style="color:#24292E">blobs</span><span style="color:#D73A49">-</span><span style="color:#24292E">cpp </span><span style="color:#005CC5">CONFIG</span><span style="color:#005CC5"> REQUIRED</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">add_executable(HelloWorld helloworld.cpp)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">target_link_libraries(HelloWorld </span><span style="color:#005CC5">PRIVATE</span><span style="color:#24292E"> Azure::azure</span><span style="color:#D73A49">-</span><span style="color:#24292E">identity Azure::azure</span><span style="color:#D73A49">-</span><span style="color:#24292E">storage</span><span style="color:#D73A49">-</span><span style="color:#24292E">blobs)</span></span></code></pre>
+<pre><code lang="py">cmake_minimum_required(VERSION 3.10)
+
+project(HelloWorld)
+
+find_package(azure-identity-cpp CONFIG REQUIRED)
+find_package(azure-storage-blobs-cpp CONFIG REQUIRED)
+
+add_executable(HelloWorld helloworld.cpp)
+
+target_link_libraries(HelloWorld PRIVATE Azure::azure-identity Azure::azure-storage-blobs)</code></pre>
 <h3>Installing Azure SDK packages in a Visual Studio MSBuild (.vcxproj) project</h3>
 <p>Here's a walkthrough video on how to install the Azure SDK packages, using vcpkg, into an MSBuild project in VS: <a href="https://aka.ms/azsdk/cpp/gettingstarted-vcpkg-msbuild-video">https://aka.ms/azsdk/cpp/gettingstarted-vcpkg-msbuild-video</a></p>
 <p>See the <a href="https://learn.microsoft.com/vcpkg/get_started/get-started-msbuild?pivots=shell-cmd">vcpkg documentation</a> for more details.</p>
@@ -137,7 +137,7 @@
 <p>The <strong>entry point</strong> for most scenarios when using the SDK will be a top-level client type corresponding to the Azure service. For example, sending requests to blob storage can be done via the <code>Azure::Storage::Blobs::BlobClient</code> API. All APIs on the client type send HTTP requests to the cloud service and return back an HTTP <code>Response&lt;T&gt;</code>.</p>
 <p>Azure C++ SDK headers needed are located within the <code>&lt;azure&gt;</code> folder, with sub-folders corresponding to each service. Similarly, all types and APIs can be found within the <code>Azure::</code> namespace. For example, to use functionality from <code>Azure::Core</code>, include the following header at the beginning of your application <code>#include &lt;azure/core.hpp&gt;</code>.</p>
 <p>Here's an example application to help you get started:</p>
-<pre><code lang="py">#include &lt;iostream&gt;
+<pre><code>#include &lt;iostream&gt;
 
 // Include the necessary SDK headers
 #include &lt;azure/core.hpp&gt;

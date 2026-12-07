@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.9142cff3.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.119a6dc2.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.d3f8f8f6.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.b7f6d376.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.adb8307e.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.2d4588f0.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.6fe46af4.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_ocx/0.5.1"></head>
 
 	<body style="margin: 0 auto">
@@ -84,40 +84,40 @@ tool packages; consume them as ordinary runnable Bazel targets.</p>
 resolution goes through the <code>ocx</code> binary; the durable contracts are
 <code>ocx.lock</code> digests and the OCI manifests.</p>
 <h2>Quick start</h2>
-<pre><code lang="py"># MODULE.bazel
-bazel_dep(name = "rules_ocx", version = "0.5.0")
-
-ocx = use_extension("@rules_ocx//ocx:extensions.bzl", "ocx")
-
-# Flagship: provision the workspace toolchain from ocx.toml + ocx.lock.
-ocx.project(
-    name = "tools",
-    ocx_toml = "//:ocx.toml",
-    ocx_lock = "//:ocx.lock",
-)
-
-# Ad-hoc: a single package, tag-floating or digest-pinned.
-ocx.package(
-    name = "jq",
-    package = "ocx.sh/jqlang/jq:latest",
-)
-
-use_repo(ocx, "jq", "tools")</code></pre>
-<pre><code># BUILD.bazel
-genrule(
-    name = "pretty",
-    srcs = ["data.json"],
-    outs = ["pretty.json"],
-    cmd = "$(location @jq//:jq) . $&lt; &gt; $@",
-    tools = ["@jq//:jq"],
-)
-
-sh_test(
-    name = "lint",
-    srcs = ["lint_test.sh"],
-    data = ["@tools//:shellcheck"],
-    env = {"SHELLCHECK_BIN": "$(location @tools//:shellcheck)"},
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># MODULE.bazel</span></span>
+<span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_ocx"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.5.0"</span><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">ocx </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_ocx//ocx:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"ocx"</span><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D"># Flagship: provision the workspace toolchain from ocx.toml + ocx.lock.</span></span>
+<span class="line"><span style="color:#24292E">ocx.project(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "tools"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    ocx_toml</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:ocx.toml"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    ocx_lock</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:ocx.lock"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D"># Ad-hoc: a single package, tag-floating or digest-pinned.</span></span>
+<span class="line"><span style="color:#24292E">ocx.package(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "jq"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    package</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "ocx.sh/jqlang/jq:latest"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">use_repo(ocx, </span><span style="color:#032F62">"jq"</span><span style="color:#24292E">, </span><span style="color:#032F62">"tools"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># BUILD.bazel</span></span>
+<span class="line"><span style="color:#24292E">genrule(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pretty"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"data.json"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    outs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"pretty.json"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    cmd</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "$(location @jq//:jq) . $&lt; &gt; $@"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    tools</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"@jq//:jq"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">sh_test(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lint"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"lint_test.sh"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    data</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"@tools//:shellcheck"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    env</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> {</span><span style="color:#032F62">"SHELLCHECK_BIN"</span><span style="color:#24292E">: </span><span style="color:#032F62">"$(location @tools//:shellcheck)"</span><span style="color:#24292E">},</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>Every executable the toolchain's packages declare as their public surface
 (<code>ocx inspect --closure</code>, default group) becomes a runnable target
 <code>@tools//:&lt;name&gt;</code>; a host-platform <code>ocx.package()</code> exposes its own the same
@@ -203,8 +203,8 @@ Ask for either explicitly with <code>ocx.policy(...)</code> below.</p>
 <p><strong>Migrating</strong>: <code>OCX_ALLOW_YANKED</code> used to be forwarded. A CI job that exported
 it now resolves as if it had not — silently, with no error. (<code>OCX_NO_VERIFY</code> is
 new with ocx 0.6.0 and was never forwarded.) Move the intent into MODULE.bazel:</p>
-<pre><code># before: OCX_ALLOW_YANKED=1 in the CI environment
-ocx.policy(allow_yanked = True)   # after</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># before: OCX_ALLOW_YANKED=1 in the CI environment</span></span>
+<span class="line"><span style="color:#24292E">ocx.policy(</span><span style="color:#E36209">allow_yanked</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> True</span><span style="color:#24292E">)   </span><span style="color:#6A737D"># after</span></span></code></pre>
 <p>That is the explicit pair, not the whole surface. <code>OCX_SIGSTORE_TRUSTED_ROOT</code>
 is site-authoritative: with no <code>sigstore_trusted_root</code> attr set, an exported
 value replaces the trust anchor signatures are checked against, and
@@ -223,12 +223,12 @@ means no shell-activation consent stamp is written, and an empty
 <code>OCX_TOOLCHAIN_DIR</code> keeps the <code>ocx pull</code> render in the fetched repository.</p>
 <h2>Weakening posture: <code>ocx.policy</code></h2>
 <p>Guide: <a href="https://ocx.sh/integrations/bazel/concepts/trust-and-config/">https://ocx.sh/integrations/bazel/concepts/trust-and-config/</a>.</p>
-<pre><code># MODULE.bazel — root module only, at most one tag; every attr defaults off.
-ocx.policy(
-    allow_unverified = True,       # OCX_NO_VERIFY=1 on every ocx call
-    allow_yanked = True,           # OCX_ALLOW_YANKED=1
-    sigstore_trusted_root = "//:trusted-root.json",
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># MODULE.bazel — root module only, at most one tag; every attr defaults off.</span></span>
+<span class="line"><span style="color:#24292E">ocx.policy(</span></span>
+<span class="line"><span style="color:#E36209">    allow_unverified</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> True</span><span style="color:#24292E">,       </span><span style="color:#6A737D"># OCX_NO_VERIFY=1 on every ocx call</span></span>
+<span class="line"><span style="color:#E36209">    allow_yanked</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> True</span><span style="color:#24292E">,           </span><span style="color:#6A737D"># OCX_ALLOW_YANKED=1</span></span>
+<span class="line"><span style="color:#E36209">    sigstore_trusted_root</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:trusted-root.json"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>With no tag the defaults apply and nothing is loosened. The tag cannot <em>enable</em>
 verification: ocx attaches that only under an operator-configured
 <code>[[trust.policy]]</code>, so these attrs can only decline to switch it off. A
@@ -260,7 +260,7 @@ instead. <code>ocx.project(bins = …)</code> is unaffected: it builds — and w
 environment before the lazy branch, because its <code>ocx lock --check</code> needs it.</p>
 <p>Two attrs on both <code>ocx.project()</code> and <code>ocx.package()</code> take the host out of the
 loop:</p>
-<pre><code>ocx.project(
+<pre><code lang="py">ocx.project(
     name = "dev_tools",
     ocx_toml = "//:ocx.toml",
     ocx_lock = "//:ocx.lock",

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.1db1561a.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.b2828cd2.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.93d3a777.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.b2c17a3e.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.92246b0c.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.98d79a38.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.24c0098c.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/basis_universal/2.0.3"></head>
 
 	<body style="margin: 0 auto">
@@ -213,35 +213,35 @@
 <span class="line"><span style="color:#24292E">runwt.bat ..</span><span style="color:#D73A49">/</span><span style="color:#24292E">test_files</span><span style="color:#D73A49">/</span><span style="color:#24292E">tough.png </span><span style="color:#D73A49">-</span><span style="color:#24292E">xuastc_ldr_6x6 </span><span style="color:#D73A49">-</span><span style="color:#24292E">quality </span><span style="color:#005CC5">70</span><span style="color:#D73A49"> -</span><span style="color:#24292E">xuastc_arith</span></span>
 <span class="line"><span style="color:#24292E">runwt.bat tough.ktx2</span></span></code></pre>
 <p>Linux/macOS:</p>
-<pre><code lang="py">cd bin
-chmod +x runwt.sh
-./runwt.sh ../test_files/tough.png -xuastc_ldr_6x6 -quality 70 -xuastc_arith
-./runwt.sh tough.ktx2</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cd </span><span style="color:#005CC5">bin</span></span>
+<span class="line"><span style="color:#24292E">chmod </span><span style="color:#D73A49">+</span><span style="color:#24292E">x runwt.sh</span></span>
+<span class="line"><span style="color:#24292E">.</span><span style="color:#D73A49">/</span><span style="color:#24292E">runwt.sh ..</span><span style="color:#D73A49">/</span><span style="color:#24292E">test_files</span><span style="color:#D73A49">/</span><span style="color:#24292E">tough.png </span><span style="color:#D73A49">-</span><span style="color:#24292E">xuastc_ldr_6x6 </span><span style="color:#D73A49">-</span><span style="color:#24292E">quality </span><span style="color:#005CC5">70</span><span style="color:#D73A49"> -</span><span style="color:#24292E">xuastc_arith</span></span>
+<span class="line"><span style="color:#24292E">.</span><span style="color:#D73A49">/</span><span style="color:#24292E">runwt.sh tough.ktx2</span></span></code></pre>
 <p>Unfortunately, 32-bit WASM WASI executables have tradeoffs vs. native executables: Limited memory, and slower performance (somewhat mitigatable using WASM threading, which we support). <strong>32-bit WASM WASI memory constraints limit the maximum image/texture size that can be compressed to ASTC LDR or XUASTC LDR to around 4 megapixels.</strong> (The other codecs have lower memory requirements.) For Web, we support both WASM and WASM64 (with or without threading), which greatly improves the WASM memory situation. As far as we know as of 2/2026, wasmtime supports WASM64, but the WASI SDK still <a href="https://github.com/WebAssembly/wasi-sdk/issues/212">doesn't officially support the wasm64-wasi target</a>, but once it does we'll support it.</p>
 <h2>Building (WASM WASI)</h2>
 <p>To build the WASM WASI executables, you will need the <a href="https://github.com/WebAssembly/wasi-sdk">WASM WASI SDK</a> installed. The <code>WASI_SDK_PATH</code> environment variable must be set to the correct path where the SDK is installed. </p>
 <p>Multithreaded:</p>
-<pre><code>mkdir build_wasm_mt
-cd build_wasm_mt
-cmake -DCMAKE_TOOLCHAIN_FILE=$WASI_SDK_PATH/share/cmake/wasi-sdk-pthread.cmake -DCMAKE_BUILD_TYPE=Release -DBASISU_WASM_THREADING=ON ..
-make</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">mkdir build_wasm_mt</span></span>
+<span class="line"><span style="color:#24292E">cd build_wasm_mt</span></span>
+<span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_TOOLCHAIN_FILE</span><span style="color:#D73A49">=</span><span style="color:#B31D28;font-style:italic">$</span><span style="color:#005CC5">WASI_SDK_PATH</span><span style="color:#D73A49">/</span><span style="color:#24292E">share</span><span style="color:#D73A49">/</span><span style="color:#24292E">cmake</span><span style="color:#D73A49">/</span><span style="color:#24292E">wasi</span><span style="color:#D73A49">-</span><span style="color:#24292E">sdk</span><span style="color:#D73A49">-</span><span style="color:#24292E">pthread.cmake </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_BUILD_TYPE</span><span style="color:#D73A49">=</span><span style="color:#24292E">Release </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DBASISU_WASM_THREADING</span><span style="color:#D73A49">=</span><span style="color:#005CC5">ON</span><span style="color:#24292E"> ..</span></span>
+<span class="line"><span style="color:#24292E">make</span></span></code></pre>
 <p>Single threaded:</p>
-<pre><code>mkdir build_wasm_st
-cd build_wasm_st
-cmake -DCMAKE_TOOLCHAIN_FILE=$WASI_SDK_PATH/share/cmake/wasi-sdk.cmake -DCMAKE_BUILD_TYPE=Release -DBASISU_WASM_THREADING=OFF ..
-make</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">mkdir build_wasm_st</span></span>
+<span class="line"><span style="color:#24292E">cd build_wasm_st</span></span>
+<span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_TOOLCHAIN_FILE</span><span style="color:#D73A49">=</span><span style="color:#B31D28;font-style:italic">$</span><span style="color:#005CC5">WASI_SDK_PATH</span><span style="color:#D73A49">/</span><span style="color:#24292E">share</span><span style="color:#D73A49">/</span><span style="color:#24292E">cmake</span><span style="color:#D73A49">/</span><span style="color:#24292E">wasi</span><span style="color:#D73A49">-</span><span style="color:#24292E">sdk.cmake </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_BUILD_TYPE</span><span style="color:#D73A49">=</span><span style="color:#24292E">Release </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DBASISU_WASM_THREADING</span><span style="color:#D73A49">=</span><span style="color:#005CC5">OFF</span><span style="color:#24292E"> ..</span></span>
+<span class="line"><span style="color:#24292E">make</span></span></code></pre>
 <p>The WASM WASI executables will be placed in the <code>bin</code> directory. These platform-independent executables are fully functional, and can be executed using a WASM WASI runtime such as <a href="https://github.com/bytecodealliance/wasmtime">wasmtime</a>.</p>
 <hr>
 <h3>Testing the Codec</h3>
 <p>The command line tool includes some automated LDR/HDR encoding/transcoding tests:</p>
-<pre><code>cd ../bin
-basisu -test
-basisu -test_hdr_4x4
-basisu -test_hdr_6x6
-basisu -test_hdr_6x6i
-basisu -test_xuastc_ldr</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cd ..</span><span style="color:#D73A49">/</span><span style="color:#005CC5">bin</span></span>
+<span class="line"><span style="color:#24292E">basisu </span><span style="color:#D73A49">-</span><span style="color:#24292E">test</span></span>
+<span class="line"><span style="color:#24292E">basisu </span><span style="color:#D73A49">-</span><span style="color:#24292E">test_hdr_4x4</span></span>
+<span class="line"><span style="color:#24292E">basisu </span><span style="color:#D73A49">-</span><span style="color:#24292E">test_hdr_6x6</span></span>
+<span class="line"><span style="color:#24292E">basisu </span><span style="color:#D73A49">-</span><span style="color:#24292E">test_hdr_6x6i</span></span>
+<span class="line"><span style="color:#24292E">basisu </span><span style="color:#D73A49">-</span><span style="color:#24292E">test_xuastc_ldr</span></span></code></pre>
 <p>To test the codec in OpenCL mode (must have OpenCL libs/headers/drivers installed and have compiled OpenCL support in by running cmake with <code>-DBASISU_OPENCL=TRUE</code>):</p>
-<pre><code>basisu -test -opencl</code></pre>
+<pre><code lang="py">basisu -test -opencl</code></pre>
 <hr>
 <h2>Compressing and Unpacking .KTX2/.basis Files</h2>
 <ul>

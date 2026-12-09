@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.ef68fa4e.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.0a688462.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.bbbab200.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.c87258ee.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.5c509867.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.933e9769.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/backward-cpp/1.6"></head>
 
 	<body style="margin: 0 auto">
@@ -119,12 +119,12 @@ the library.</p>
 <span class="line"><span style="color:#24292E">add_backward(mytarget)</span></span></code></pre>
 <h4>Modifying CMAKE_MODULE_PATH</h4>
 <p>In this case you can have Backward installed as a subdirectory:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">list</span><span style="color:#24292E">(</span><span style="color:#005CC5">APPEND</span><span style="color:#005CC5"> CMAKE_MODULE_PATH</span><span style="color:#D73A49"> /</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">to</span><span style="color:#D73A49">/</span><span style="color:#24292E">backward</span><span style="color:#D73A49">-</span><span style="color:#24292E">cpp)</span></span>
-<span class="line"><span style="color:#24292E">find_package(Backward)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># This will add libraries, definitions and include directories needed by backward</span></span>
-<span class="line"><span style="color:#6A737D"># through an IMPORTED target.</span></span>
-<span class="line"><span style="color:#24292E">target_link_libraries(mytarget </span><span style="color:#005CC5">PUBLIC</span><span style="color:#24292E"> Backward::Backward)</span></span></code></pre>
+<pre><code lang="py">list(APPEND CMAKE_MODULE_PATH /path/to/backward-cpp)
+find_package(Backward)
+
+# This will add libraries, definitions and include directories needed by backward
+# through an IMPORTED target.
+target_link_libraries(mytarget PUBLIC Backward::Backward)</code></pre>
 <p>Notice that this is equivalent to using the the approach that uses <code>add_subdirectory()</code>,
 however it uses cmake's <a href="https://cmake.org/Wiki/CMake/Tutorials/Exporting_and_Importing_Targets">imported target</a> mechanism.</p>
 <h4>Installation through a regular package manager</h4>
@@ -133,11 +133,11 @@ however it uses cmake's <a href="https://cmake.org/Wiki/CMake/Tutorials/Exportin
 <ul>
 <li><a href="https://anaconda.org/conda-forge/backward-cpp">conda-forge</a></li>
 </ul>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">find_package(Backward)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># This will add libraries, definitions and include directories needed by backward</span></span>
-<span class="line"><span style="color:#6A737D"># through an IMPORTED target.</span></span>
-<span class="line"><span style="color:#24292E">target_link_libraries(mytarget </span><span style="color:#005CC5">PUBLIC</span><span style="color:#24292E"> Backward::Backward)</span></span></code></pre>
+<pre><code>find_package(Backward)
+
+# This will add libraries, definitions and include directories needed by backward
+# through an IMPORTED target.
+target_link_libraries(mytarget PUBLIC Backward::Backward)</code></pre>
 <h3>Libraries to unwind the stack</h3>
 <p>On Linux and macOS, backtrace can back-trace or "walk" the stack using the
 following libraries:</p>
@@ -147,7 +147,7 @@ unwind, the stacktrace is as accurate as it can possibly be, since this is
 used by the C++ runtine in gcc/clang for stack unwinding on exception.</p>
 <p>Normally libgcc is already linked to your program by default.</p>
 <h4>libunwind from the <a href="https://github.com/libunwind/libunwind">libunwind project</a></h4>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">apt</span><span style="color:#D73A49">-</span><span style="color:#24292E">get install binutils</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev (</span><span style="color:#D73A49">or</span><span style="color:#24292E"> equivalent)</span></span></code></pre>
+<pre><code>apt-get install binutils-dev (or equivalent)</code></pre>
 <p>Libunwind provides, in some cases, a more accurate stacktrace as it knows
 to decode signal handler frames and lets us edit the context registers when
 unwinding, allowing stack traces over bad function references.</p>
@@ -178,17 +178,17 @@ requests are welcome :)</strong></p>
 Three libraries are currently supported, the only difference is which one is the
 easiest for you to install, so pick your poison:</p>
 <h4>libbfd from the <a href="http://www.gnu.org/software/binutils/">GNU/binutils</a></h4>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">apt</span><span style="color:#D73A49">-</span><span style="color:#24292E">get install binutils</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev (</span><span style="color:#D73A49">or</span><span style="color:#24292E"> equivalent)</span></span></code></pre>
+<pre><code>apt-get install binutils-dev (or equivalent)</code></pre>
 <p>And do not forget to link with the lib: <code>g++/clang++ -lbfd -ldl ...</code></p>
 <p>This library requires dynamic loading. Which is provided by the library <code>dl</code>.
 Hence why we also link with <code>-ldl</code>.</p>
 <p>Then define the following before every inclusion of <code>backward.hpp</code> (don't
 forget to update <code>backward.cpp</code> as well):</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D">#define BACKWARD_HAS_BFD 1</span></span></code></pre>
+<pre><code>#define BACKWARD_HAS_BFD 1</code></pre>
 <h4>libdw from the <a href="https://fedorahosted.org/elfutils/">elfutils</a></h4>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">apt</span><span style="color:#D73A49">-</span><span style="color:#24292E">get install libdw</span><span style="color:#D73A49">-</span><span style="color:#24292E">dev (</span><span style="color:#D73A49">or</span><span style="color:#24292E"> equivalent)</span></span></code></pre>
+<pre><code>apt-get install libdw-dev (or equivalent)</code></pre>
 <p>And do not forget to link with the lib and inform Backward to use it:</p>
-<pre><code lang="py">#define BACKWARD_HAS_DW 1</code></pre>
+<pre><code>#define BACKWARD_HAS_DW 1</code></pre>
 <p>Of course you can simply add the define (<code>-DBACKWARD_HAS_...=1</code>) and the
 linkage details in your build system and even auto-detect which library is
 installed, it's up to you.</p>

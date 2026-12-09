@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.ef68fa4e.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.0a688462.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.bbbab200.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.c87258ee.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.5c509867.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.933e9769.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_pycross_backend_maturin/2.3.0"></head>
 
 	<body style="margin: 0 auto">
@@ -115,17 +115,17 @@
 <span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
 <span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>In <code>BUILD.bazel</code>, depend on <code>@pypi//&lt;package_name&gt;</code> (with hyphens replaced by underscores) or use <code>requirement()</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@pypi//:requirements.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"requirement"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_python//python:defs.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"py_binary"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">py_binary(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "app"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"app.py"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    deps</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">        "@pypi//requests"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">        requirement(</span><span style="color:#032F62">"google-api-core[grpc]"</span><span style="color:#24292E">),</span></span>
-<span class="line"><span style="color:#24292E">    ],</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">load("@pypi//:requirements.bzl", "requirement")
+load("@rules_python//python:defs.bzl", "py_binary")
+
+py_binary(
+    name = "app",
+    srcs = ["app.py"],
+    deps = [
+        "@pypi//requests",
+        requirement("google-api-core[grpc]"),
+    ],
+)</code></pre>
 <div class="markdown-alert markdown-alert-tip"><p class="markdown-alert-title"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g><path d="M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"></path></g></svg>Tip</p>
 <p>Root aliases like <code>@pypi//:requests</code> (with a colon) are also generated so 1.x labels continue to work.</p>
 </div>
@@ -167,7 +167,7 @@
 </tbody></table>
 <h3>Native C/C++ toolchain setup</h3>
 <p>Building source distributions with C or C++ code requires a C/C++ toolchain. For cross-platform builds, register <a href="https://github.com/hermeticbuild/hermetic-llvm">hermetic-llvm</a> (<code>llvm</code> on BCR):</p>
-<pre><code lang="py">bazel_dep(name = "llvm", version = "0.8.24")
+<pre><code>bazel_dep(name = "llvm", version = "0.8.24")
 
 register_toolchains("@llvm//toolchain:all")</code></pre>
 <p>Pass <code>--platforms=@llvm//platforms:linux_aarch64</code> or <code>--platforms=@llvm//platforms:macos_aarch64</code> to cross-compile.</p>

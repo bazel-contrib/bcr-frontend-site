@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.1db1561a.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.0809873f.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.08a74c61.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.e5b50708.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.c6f9c163.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.6803869d.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.f8513a14.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/base64/0.5.2"></head>
 
 	<body style="margin: 0 auto">
@@ -151,12 +151,12 @@ Example:</p>
 <h3>AVX512</h3>
 <p>To build and include the AVX512 codec, set the <code>AVX512_CFLAGS</code> environment variable to a value that will turn on AVX512 support in your compiler, typically <code>-mavx512vl -mavx512vbmi</code>.
 Example:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">AVX512_CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">"-mavx512vl -mavx512vbmi"</span><span style="color:#24292E"> make</span></span></code></pre>
+<pre><code lang="py">AVX512_CFLAGS="-mavx512vl -mavx512vbmi" make</code></pre>
 <p>The codec will only be used if runtime feature detection shows that the target machine supports AVX2.</p>
 <h3>SSSE3</h3>
 <p>To build and include the SSSE3 codec, set the <code>SSSE3_CFLAGS</code> environment variable to a value that will turn on SSSE3 support in your compiler, typically <code>-mssse3</code>.
 Example:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">SSSE3_CFLAGS</span><span style="color:#D73A49">=-</span><span style="color:#24292E">mssse3 make</span></span></code></pre>
+<pre><code>SSSE3_CFLAGS=-mssse3 make</code></pre>
 <p>The codec will only be used if runtime feature detection shows that the target machine supports SSSE3.</p>
 <h3>NEON</h3>
 <p>This library includes two NEON codecs: one for regular 32-bit ARM and one for the 64-bit AArch64 with NEON, which has double the amount of SIMD registers and can do full 64-byte table lookups.
@@ -176,33 +176,33 @@ You can include the NEON codec and make it the default, then do a runtime check 
 <li>build everything with NEON support, but don't make it the default (which makes no sense).</li>
 </ol>
 <p>For option 1, simply don't specify any NEON-specific compiler flags at all, like so:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">CC</span><span style="color:#D73A49">=</span><span style="color:#24292E">clang </span><span style="color:#005CC5">CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">"-march=armv6"</span><span style="color:#24292E"> make</span></span></code></pre>
+<pre><code>CC=clang CFLAGS="-march=armv6" make</code></pre>
 <p>For option 2, keep your <code>CFLAGS</code> plain, but set the <code>NEON32_CFLAGS</code> environment variable to a value that will build NEON support.
 The line below, for instance, will build all the code at ARMv6 level, except for the NEON codec, which is built at ARMv7.
 It will also make the NEON codec the default.
 For ARMv6 platforms, override that default at runtime with the <code>BASE64_FORCE_PLAIN</code> flag.
 No ARMv7/NEON code will then be touched.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">CC</span><span style="color:#D73A49">=</span><span style="color:#24292E">clang </span><span style="color:#005CC5">CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">"-march=armv6"</span><span style="color:#005CC5"> NEON32_CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">"-march=armv7 -mfpu=neon"</span><span style="color:#24292E"> make</span></span></code></pre>
+<pre><code>CC=clang CFLAGS="-march=armv6" NEON32_CFLAGS="-march=armv7 -mfpu=neon" make</code></pre>
 <p>For option 3, put everything in your <code>CFLAGS</code> and use a stub, but non-empty, <code>NEON32_CFLAGS</code>.
 This example works for the Raspberry Pi 2B V1.1, which has NEON support:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">CC</span><span style="color:#D73A49">=</span><span style="color:#24292E">clang </span><span style="color:#005CC5">CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">"-march=armv7 -mtune=cortex-a7"</span><span style="color:#005CC5"> NEON32_CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">"-mfpu=neon"</span><span style="color:#24292E"> make</span></span></code></pre>
+<pre><code>CC=clang CFLAGS="-march=armv7 -mtune=cortex-a7" NEON32_CFLAGS="-mfpu=neon" make</code></pre>
 <p>To build and include the NEON64 codec, use <code>CFLAGS</code> as usual to define the platform and set <code>NEON64_CFLAGS</code> to a nonempty stub.
 (The AArch64 target has mandatory NEON64 support.)
 Example:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">CC</span><span style="color:#D73A49">=</span><span style="color:#24292E">clang </span><span style="color:#005CC5">CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">"--target=aarch64-linux-gnu -march=armv8-a"</span><span style="color:#005CC5"> NEON64_CFLAGS</span><span style="color:#D73A49">=</span><span style="color:#032F62">" "</span><span style="color:#24292E"> make</span></span></code></pre>
+<pre><code>CC=clang CFLAGS="--target=aarch64-linux-gnu -march=armv8-a" NEON64_CFLAGS=" " make</code></pre>
 <h3>OpenMP</h3>
 <p>To enable OpenMP on GCC you need to build with <code>-fopenmp</code>. This can be by setting the the <code>OPENMP</code> environment variable to <code>1</code>.</p>
 <p>Example:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">OPENMP</span><span style="color:#D73A49">=</span><span style="color:#005CC5">1</span><span style="color:#24292E"> make</span></span></code></pre>
+<pre><code>OPENMP=1 make</code></pre>
 <p>This will let the compiler define <code>_OPENMP</code>, which in turn will include the OpenMP optimized <code>lib_openmp.c</code> into <code>lib.c</code>.</p>
 <p>By default the number of parallel threads will be equal to the number of cores of the processor.
 On a quad core with hyperthreading eight cores will be detected, but hyperthreading will not increase the performance.</p>
 <p>To get verbose information about OpenMP start the program with <code>OMP_DISPLAY_ENV=VERBOSE</code>, for instance</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">OMP_DISPLAY_ENV</span><span style="color:#D73A49">=</span><span style="color:#005CC5">VERBOSE</span><span style="color:#24292E"> test</span><span style="color:#D73A49">/</span><span style="color:#24292E">benchmark</span></span></code></pre>
+<pre><code>OMP_DISPLAY_ENV=VERBOSE test/benchmark</code></pre>
 <p>To put a limit on the number of threads, start the program with <code>OMP_THREAD_LIMIT=n</code>, for instance</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">OMP_THREAD_LIMIT</span><span style="color:#D73A49">=</span><span style="color:#005CC5">2</span><span style="color:#24292E"> test</span><span style="color:#D73A49">/</span><span style="color:#24292E">benchmark</span></span></code></pre>
+<pre><code>OMP_THREAD_LIMIT=2 test/benchmark</code></pre>
 <p>An example of running a benchmark with OpenMP, SSSE3 and AVX2 enabled:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">make clean </span><span style="color:#B31D28;font-style:italic">&amp;&amp;</span><span style="color:#005CC5"> OPENMP</span><span style="color:#D73A49">=</span><span style="color:#005CC5">1</span><span style="color:#005CC5"> SSSE3_CFLAGS</span><span style="color:#D73A49">=-</span><span style="color:#24292E">mssse3 </span><span style="color:#005CC5">AVX2_CFLAGS</span><span style="color:#D73A49">=-</span><span style="color:#24292E">mavx2 make </span><span style="color:#B31D28;font-style:italic">&amp;&amp;</span><span style="color:#005CC5"> OPENMP</span><span style="color:#D73A49">=</span><span style="color:#005CC5">1</span><span style="color:#24292E"> make </span><span style="color:#D73A49">-</span><span style="color:#24292E">C test</span></span></code></pre>
+<pre><code>make clean &amp;&amp; OPENMP=1 SSSE3_CFLAGS=-mssse3 AVX2_CFLAGS=-mavx2 make &amp;&amp; OPENMP=1 make -C test</code></pre>
 <h2>API reference</h2>
 <p>Strings are represented as a pointer and a length; they are not
 zero-terminated. This was a conscious design decision. In the decoding step,
@@ -229,19 +229,19 @@ The following constants can be used:</p>
 <p>Set <code>flags</code> to <code>0</code> for the default behavior, which is runtime feature detection on x86, a compile-time fixed codec on ARM, and the plain codec on other platforms.</p>
 <h3>Encoding</h3>
 <h4>base64_encode</h4>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">void base64_encode</span></span>
-<span class="line"><span style="color:#24292E">    ( const char  </span><span style="color:#D73A49">*</span><span style="color:#24292E">src</span></span>
-<span class="line"><span style="color:#24292E">    , size_t       srclen</span></span>
-<span class="line"><span style="color:#24292E">    , char        </span><span style="color:#D73A49">*</span><span style="color:#24292E">out</span></span>
-<span class="line"><span style="color:#24292E">    , size_t      </span><span style="color:#D73A49">*</span><span style="color:#24292E">outlen</span></span>
-<span class="line"><span style="color:#24292E">    , </span><span style="color:#005CC5">int</span><span style="color:#24292E">          flags</span></span>
-<span class="line"><span style="color:#24292E">    ) </span><span style="color:#B31D28;font-style:italic">;</span></span></code></pre>
+<pre><code>void base64_encode
+    ( const char  *src
+    , size_t       srclen
+    , char        *out
+    , size_t      *outlen
+    , int          flags
+    ) ;</code></pre>
 <p>Wrapper function to encode a plain string of given length.
 Output is written to <code>out</code> without trailing zero.
 Output length in bytes is written to <code>outlen</code>.
 The buffer in <code>out</code> has been allocated by the caller and is at least 4/3 the size of the input.</p>
 <h4>base64_stream_encode_init</h4>
-<pre><code lang="py">void base64_stream_encode_init
+<pre><code>void base64_stream_encode_init
     ( struct base64_state  *state
     , int                   flags
     ) ;</code></pre>

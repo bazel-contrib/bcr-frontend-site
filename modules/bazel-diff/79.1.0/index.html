@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.bbbab200.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.c87258ee.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.b31166b0.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.412d336f.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.933e9769.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.10dad2ce.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bazel-diff/79.1.0"></head>
 
 	<body style="margin: 0 auto">
@@ -138,9 +138,9 @@ hash. This can select a stable requested target when another root
 uses the same label with a different compiler or <code>select()</code> result.</p>
 <p>Use <code>--cqueryRootExpression</code> to report the instances Bazel selects for the
 requested roots:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">diff generate</span><span style="color:#D73A49">-</span><span style="color:#24292E">hashes </span><span style="color:#D73A49">-</span><span style="color:#24292E">w </span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">to</span><span style="color:#D73A49">/</span><span style="color:#24292E">workspace </span><span style="color:#D73A49">-</span><span style="color:#24292E">b bazel </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">useCquery \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">cqueryRootExpression</span><span style="color:#D73A49">=</span><span style="color:#032F62">'set(//app:test //lib:test)'</span><span style="color:#24292E"> \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">depEdgesFile deps.json final_hashes.json</span></span></code></pre>
+<pre><code lang="py">bazel-diff generate-hashes -w /path/to/workspace -b bazel --useCquery \
+  --cqueryRootExpression='set(//app:test //lib:test)' \
+  --depEdgesFile deps.json final_hashes.json</code></pre>
 <p>Bazel resolves <code>config((expression), target)</code> separately at each revision;
 <code>bazel-diff</code> hashes their dependencies together. Root sets and fine repository
 lists may differ as targets and repositories appear or disappear. Keep different
@@ -169,12 +169,12 @@ Partial graph mode remains incompatible with cquery.</p>
 <h3>Verified Configured Roots</h3>
 <p>Add <code>--verifyConfiguredRoots</code> to both rooted generations when a caller needs to
 distinguish a verified stable configured input graph from an unknown result:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">diff generate</span><span style="color:#D73A49">-</span><span style="color:#24292E">hashes </span><span style="color:#D73A49">-</span><span style="color:#24292E">w </span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">to</span><span style="color:#D73A49">/</span><span style="color:#24292E">base </span><span style="color:#D73A49">-</span><span style="color:#24292E">b bazel </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">useCquery \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">cqueryRootExpressionFile roots.query </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">verifyConfiguredRoots \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">includeTargetType base_hashes.json</span></span>
-<span class="line"><span style="color:#24292E">bazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">diff generate</span><span style="color:#D73A49">-</span><span style="color:#24292E">hashes </span><span style="color:#D73A49">-</span><span style="color:#24292E">w </span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">to</span><span style="color:#D73A49">/</span><span style="color:#24292E">head </span><span style="color:#D73A49">-</span><span style="color:#24292E">b bazel </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">useCquery \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">cqueryRootExpressionFile roots.query </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">verifyConfiguredRoots \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">includeTargetType </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">depEdgesFile deps.json final_hashes.json</span></span></code></pre>
+<pre><code>bazel-diff generate-hashes -w /path/to/base -b bazel --useCquery \
+  --cqueryRootExpressionFile roots.query --verifyConfiguredRoots \
+  --includeTargetType base_hashes.json
+bazel-diff generate-hashes -w /path/to/head -b bazel --useCquery \
+  --cqueryRootExpressionFile roots.query --verifyConfiguredRoots \
+  --includeTargetType --depEdgesFile deps.json final_hashes.json</code></pre>
 <p>This opt-in mode keeps the normal configured hashes and dependency edges. It
 also runs a fresh cquery with the same workspace, startup options and cquery
 options. The verification view enables <code>implicit_deps</code>, <code>tool_deps</code>,
@@ -212,9 +212,9 @@ and does not claim a measured direct edit.</p>
 <h2>Impact Graph Output</h2>
 <p>Use <code>--reportImpactGraph</code> when a caller applies its own policy to dependency
 paths. Supply the same head dependency file used for native distance output:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">diff get</span><span style="color:#D73A49">-</span><span style="color:#24292E">impacted</span><span style="color:#D73A49">-</span><span style="color:#24292E">targets </span><span style="color:#D73A49">-</span><span style="color:#24292E">w </span><span style="color:#D73A49">/</span><span style="color:#24292E">path</span><span style="color:#D73A49">/</span><span style="color:#24292E">to</span><span style="color:#D73A49">/</span><span style="color:#24292E">workspace </span><span style="color:#D73A49">-</span><span style="color:#24292E">b bazel \</span></span>
-<span class="line"><span style="color:#D73A49">  -</span><span style="color:#24292E">sh base_hashes.json </span><span style="color:#D73A49">-</span><span style="color:#24292E">fh final_hashes.json </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">depEdgesFile deps.json \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">reportImpactGraph </span><span style="color:#D73A49">-</span><span style="color:#24292E">o impact_graph.json</span></span></code></pre>
+<pre><code>bazel-diff get-impacted-targets -w /path/to/workspace -b bazel \
+  -sh base_hashes.json -fh final_hashes.json --depEdgesFile deps.json \
+  --reportImpactGraph -o impact_graph.json</code></pre>
 <p>The version 1 JSON contains <code>targets</code>, the eligible labels and their target and
 package distances, and <code>paths</code>, the native changed graph for those outputs.
 Each path contains <code>kind</code>, <code>changed</code>, <code>direct</code>, and <code>roots</code>. The changed and
@@ -285,8 +285,8 @@ repository root, and <code>--gitPath</code> names the git binary (default <code>
 </ul>
 <p>A typical CI job hashes the merge base once on the main branch and keeps the file; a pull
 request run then needs no Bazel for the common case of a source-only change:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">diff generate</span><span style="color:#D73A49">-</span><span style="color:#24292E">hashes </span><span style="color:#D73A49">-</span><span style="color:#24292E">w . </span><span style="color:#D73A49">-</span><span style="color:#24292E">b bazel </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">partialGraph </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">baseHashes main_hashes.json pr_hashes.json</span></span>
-<span class="line"><span style="color:#24292E">bazel</span><span style="color:#D73A49">-</span><span style="color:#24292E">diff get</span><span style="color:#D73A49">-</span><span style="color:#24292E">impacted</span><span style="color:#D73A49">-</span><span style="color:#24292E">targets </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">startingHashes main_hashes.json </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">finalHashes pr_hashes.json </span><span style="color:#D73A49">-</span><span style="color:#24292E">o impacted.txt</span></span></code></pre>
+<pre><code>bazel-diff generate-hashes -w . -b bazel --partialGraph --baseHashes main_hashes.json pr_hashes.json
+bazel-diff get-impacted-targets --startingHashes main_hashes.json --finalHashes pr_hashes.json -o impacted.txt</code></pre>
 <p>The <a href="#query-service">query service</a> runs the same derivation server-side behind a cache.</p>
 <h2>Build Graph Distance Metrics</h2>
 <p><code>bazel-diff</code> can optionally compute build graph distance metrics between two revisions. This is
@@ -305,7 +305,7 @@ targets are that are impacted only due to a change in one of their target depend
 <li>Only running computationally expensive jobs when an impacted target is within a certain distance of a directly impacted target.</li>
 </ul>
 <p>To enable this feature, you must generate a dependency mapping on your final revision when computing hashes, then pass it into the <code>get-impacted-targets</code> command.</p>
-<pre><code lang="py">git checkout BASE_REV
+<pre><code>git checkout BASE_REV
 bazel-diff generate-hashes -w /path/to/workspace -b bazel starting_hashes.json
 
 git checkout FINAL_REV

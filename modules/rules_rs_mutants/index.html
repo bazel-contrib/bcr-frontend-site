@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.008e1bc3.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.f903b79e.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.c8f0072d.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.00ad0f7f.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.d602bbfb.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.2e3aeba7.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_rs_mutants/0.1.2"></head>
 
 	<body style="margin: 0 auto">
@@ -100,22 +100,22 @@ schema is the integration contract here, and it carries no stability guarantee.<
 <span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_rs_mutants"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.1.2"</span><span style="color:#24292E">)</span></span></code></pre>
 <p>Bring your own <code>cargo-mutants</code> binary. It is used only to enumerate mutants, so
 it never has to match your build's toolchain:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># MODULE.bazel</span></span>
-<span class="line"><span style="color:#24292E">crate.annotation(</span><span style="color:#E36209">crate</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "cargo-mutants"</span><span style="color:#24292E">, </span><span style="color:#E36209">gen_binaries</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"cargo-mutants"</span><span style="color:#24292E">])</span></span></code></pre>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># .bazelrc</span></span>
-<span class="line"><span style="color:#24292E">build </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#D73A49">@</span><span style="color:#24292E">rules_rs_mutants</span><span style="color:#D73A49">//</span><span style="color:#24292E">mutants:cargo_mutants_binary</span><span style="color:#D73A49">=@</span><span style="color:#24292E">crates</span><span style="color:#D73A49">//</span><span style="color:#24292E">:cargo</span><span style="color:#D73A49">-</span><span style="color:#24292E">mutants__cargo</span><span style="color:#D73A49">-</span><span style="color:#24292E">mutants</span></span></code></pre>
+<pre><code lang="py"># MODULE.bazel
+crate.annotation(crate = "cargo-mutants", gen_binaries = ["cargo-mutants"])</code></pre>
+<pre><code># .bazelrc
+build --@rules_rs_mutants//mutants:cargo_mutants_binary=@crates//:cargo-mutants__cargo-mutants</code></pre>
 <p>Vendoring is deliberately not offered: upstream ships <strong>x86_64-only</strong> release
 assets, so arm64 Linux and arm64 macOS could not download it. An unconfigured
 target fails with a pointer back to this section, not a missing-binary error.</p>
 <h2>Fan-out</h2>
 <p>Every mutant is a fresh link plus a test run, so sweeps get slow fast. Both axes
 are wired, and they compose:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cargo_mutants_test(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "mylib_mutants"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    jobs</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> 4</span><span style="color:#24292E">,          </span><span style="color:#6A737D"># mutants built and tested at once, on one machine</span></span>
-<span class="line"><span style="color:#E36209">    shard_count</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> 8</span><span style="color:#24292E">,   </span><span style="color:#6A737D"># Bazel's native sharding — independent actions, spreads over RBE</span></span>
-<span class="line"><span style="color:#E36209">    test</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> ":mylib_test"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>cargo_mutants_test(
+    name = "mylib_mutants",
+    jobs = 4,          # mutants built and tested at once, on one machine
+    shard_count = 8,   # Bazel's native sharding — independent actions, spreads over RBE
+    test = ":mylib_test",
+)</code></pre>
 <p><code>jobs</code> gives each concurrent mutant its own scratch source tree, output binary,
 and <code>--out-dir</code> (rustc drops intermediate <code>.rcgu.o</code> codegen-unit objects there
 and deletes them after linking, so jobs sharing one clobber each other
@@ -124,14 +124,14 @@ mid-link). <code>shard_count</code> partitions the mutant list with
 <h2>Sweeping a whole tree</h2>
 <p>The same aspect runs over <code>//...</code> with no <code>BUILD</code> edits. This only enumerates
 mutants; it does not run them:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel build </span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span><span style="color:#24292E"> \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">aspects</span><span style="color:#D73A49">=@</span><span style="color:#24292E">rules_rs_mutants</span><span style="color:#D73A49">//</span><span style="color:#24292E">mutants:cargo_mutants_test.bzl</span><span style="color:#D73A49">%</span><span style="color:#24292E">cargo_mutants_aspect \</span></span>
-<span class="line"><span style="color:#B31D28;font-style:italic">  --</span><span style="color:#24292E">output_groups</span><span style="color:#D73A49">=</span><span style="color:#24292E">cargo_mutants</span></span></code></pre>
+<pre><code>bazel build //... \
+  --aspects=@rules_rs_mutants//mutants:cargo_mutants_test.bzl%cargo_mutants_aspect \
+  --output_groups=cargo_mutants</code></pre>
 <h2>Reports and changed lines</h2>
 <p>The <code>cargo_mutants_report</code> output group runs the mutants as well, as one build
 action per <code>rust_test</code> target, and writes <code>&lt;name&gt;.mutants.report.json</code> next to
 it:</p>
-<pre><code lang="py">bazel build //pkg:pkg_test \
+<pre><code>bazel build //pkg:pkg_test \
   --aspects=@rules_rs_mutants//mutants:cargo_mutants_test.bzl%cargo_mutants_aspect \
   --output_groups=+cargo_mutants_report \
   --@rules_rs_mutants//mutants:changed_lines_spec='{"files": {"pkg/lib.rs": [[12, 15]]}}'</code></pre>

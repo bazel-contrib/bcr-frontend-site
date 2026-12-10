@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.dfd3a2f8.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.ea803e2c.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.47bdd2d7.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.bf4e257b.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.eb8c2efa.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.4e864a48.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_runfile_codegen_kotlin/0.1.2"></head>
 
 	<body style="margin: 0 auto">
@@ -311,39 +311,39 @@
 <p>Import the generated object and access the properties. Regular files are generated as <code>Runfile</code> types (exposing <code>path</code> and <code>jvmPath</code>), and executables are generated as <code>ExecutableRunfile</code> types (adding <code>processBuilder()</code>).</p>
 <p>Here is the actual example:</p>
 
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">package com.example.project.examples</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#D73A49">import</span><span style="color:#24292E"> com.example.project.examples.resources.Resources</span></span>
-<span class="line"><span style="color:#D73A49">import</span><span style="color:#24292E"> kotlin.io.path.readText</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">fun main() {</span></span>
-<span class="line"><span style="color:#D73A49">    //</span><span style="color:#005CC5"> 1</span><span style="color:#24292E">. Access the resolved runfile path.</span></span>
-<span class="line"><span style="color:#D73A49">    //</span><span style="color:#24292E"> Resolve the spec </span><span style="color:#D73A49">and</span><span style="color:#24292E"> read its content directly using Path.readText().</span></span>
-<span class="line"><span style="color:#24292E">    val content = Resources.configJson.path.readText().trim()</span></span>
-<span class="line"><span style="color:#24292E">    println(</span><span style="color:#032F62">"Data: $content"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#D73A49">    //</span><span style="color:#005CC5"> 2</span><span style="color:#24292E">. Run an executable runfile </span><span style="color:#D73A49">with</span><span style="color:#24292E"> env propagation.</span></span>
-<span class="line"><span style="color:#24292E">    val process = Resources.helperTool.processBuilder().start()</span></span>
-<span class="line"><span style="color:#24292E">    val output = process.inputStream.reader().use { it.readText() }.trim()</span></span>
-<span class="line"><span style="color:#24292E">    val exitCode = process.waitFor()</span></span>
-<span class="line"><span style="color:#D73A49">    if</span><span style="color:#24292E"> (exitCode </span><span style="color:#D73A49">!=</span><span style="color:#005CC5"> 0</span><span style="color:#24292E">) {</span></span>
-<span class="line"><span style="color:#24292E">        error(</span><span style="color:#032F62">"Helper tool failed with exit code $exitCode"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">    }</span></span>
-<span class="line"><span style="color:#24292E">    println(</span><span style="color:#032F62">"Helper output: $output"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#D73A49">    //</span><span style="color:#005CC5"> 3</span><span style="color:#24292E">. Access a fileset of runfiles (FileSet).</span></span>
-<span class="line"><span style="color:#24292E">    val exampleSet = Resources.exampleSet.resolve()</span></span>
-<span class="line"><span style="color:#24292E">    println(</span><span style="color:#032F62">"FileSet paths: ${exampleSet.relPaths.sorted()}"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">    </span></span>
-<span class="line"><span style="color:#D73A49">    //</span><span style="color:#24292E"> Access a path inside the fileset using the shortcut:</span></span>
-<span class="line"><span style="color:#24292E">    val dummyContent = Resources.exampleSet[</span><span style="color:#032F62">"dummy.txt"</span><span style="color:#24292E">].path.readText().trim()</span></span>
-<span class="line"><span style="color:#24292E">    println(</span><span style="color:#032F62">"FileSet dummy content: $dummyContent"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">}</span></span></code></pre>
+<pre><code lang="py">package com.example.project.examples
+
+import com.example.project.examples.resources.Resources
+import kotlin.io.path.readText
+
+fun main() {
+    // 1. Access the resolved runfile path.
+    // Resolve the spec and read its content directly using Path.readText().
+    val content = Resources.configJson.path.readText().trim()
+    println("Data: $content")
+
+    // 2. Run an executable runfile with env propagation.
+    val process = Resources.helperTool.processBuilder().start()
+    val output = process.inputStream.reader().use { it.readText() }.trim()
+    val exitCode = process.waitFor()
+    if (exitCode != 0) {
+        error("Helper tool failed with exit code $exitCode")
+    }
+    println("Helper output: $output")
+
+    // 3. Access a fileset of runfiles (FileSet).
+    val exampleSet = Resources.exampleSet.resolve()
+    println("FileSet paths: ${exampleSet.relPaths.sorted()}")
+    
+    // Access a path inside the fileset using the shortcut:
+    val dummyContent = Resources.exampleSet["dummy.txt"].path.readText().trim()
+    println("FileSet dummy content: $dummyContent")
+}</code></pre>
 
 
 <h3>Coroutines &amp; Blocking I/O</h3>
 <p>The <code>resolve()</code> method and subsequent file/process operations (like <code>readText()</code> or <code>process.waitFor()</code>) are <strong>blocking I/O operations</strong>. If you are using this library inside a coroutine-based application (such as Ktor, Spring WebFlux, or Android), you should offload these calls to <code>Dispatchers.IO</code> to avoid blocking event loops or the main thread:</p>
-<pre><code lang="py">import kotlinx.coroutines.Dispatchers
+<pre><code>import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.io.path.readText
 

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.c7fb76f3.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.1e4cef2d.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.6c192366.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.35c68f87.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.d8e61b6b.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.68bb3dc7.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bazel_gomock/0.2.0"></head>
 
 	<body style="margin: 0 auto">
@@ -91,9 +91,9 @@ the two most recent releases of Go.</p>
 <p>Install the <code>mockgen</code> tool.</p>
 <pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">go install go.uber.org</span><span style="color:#D73A49">/</span><span style="color:#24292E">mock</span><span style="color:#D73A49">/</span><span style="color:#24292E">mockgen</span><span style="color:#D73A49">@</span><span style="color:#24292E">latest</span></span></code></pre>
 <p>To ensure it was installed correctly, use:</p>
-<pre><code lang="py">mockgen -version</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">mockgen </span><span style="color:#D73A49">-</span><span style="color:#24292E">version</span></span></code></pre>
 <p>If that fails, make sure your GOPATH/bin is in your PATH. You can add it with:</p>
-<pre><code>export PATH=$PATH:$(go env GOPATH)/bin</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">export </span><span style="color:#005CC5">PATH</span><span style="color:#D73A49">=</span><span style="color:#B31D28;font-style:italic">$</span><span style="color:#005CC5">PATH</span><span style="color:#24292E">:</span><span style="color:#B31D28;font-style:italic">$</span><span style="color:#24292E">(go env </span><span style="color:#005CC5">GOPATH</span><span style="color:#24292E">)</span><span style="color:#D73A49">/</span><span style="color:#005CC5">bin</span></span></code></pre>
 <h2>Running mockgen</h2>
 <p><code>mockgen</code> has three modes of operation: archive, source and package.</p>
 <h3>Archive mode</h3>
@@ -102,26 +102,26 @@ file (.a). It is enabled by using the -archive flag. An import
 path and a comma-separated list of symbols should be provided
 as a non-flag argument to the command.</p>
 <p>Example:</p>
-<pre><code># Build the package to a archive.
-go build -o pkg.a database/sql/driver
-
-mockgen -archive=pkg.a database/sql/driver Conn,Driver</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># Build the package to a archive.</span></span>
+<span class="line"><span style="color:#24292E">go build </span><span style="color:#D73A49">-</span><span style="color:#24292E">o pkg.a database</span><span style="color:#D73A49">/</span><span style="color:#24292E">sql</span><span style="color:#D73A49">/</span><span style="color:#24292E">driver</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">mockgen </span><span style="color:#D73A49">-</span><span style="color:#24292E">archive</span><span style="color:#D73A49">=</span><span style="color:#24292E">pkg.a database</span><span style="color:#D73A49">/</span><span style="color:#24292E">sql</span><span style="color:#D73A49">/</span><span style="color:#24292E">driver Conn,Driver</span></span></code></pre>
 <h3>Source mode</h3>
 <p>Source mode generates mock interfaces from a source file.
 It is enabled by using the -source flag. Other flags that
 may be useful in this mode are -imports and -aux_files.</p>
 <p>Example:</p>
-<pre><code>mockgen -source=foo.go [other options]</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">mockgen </span><span style="color:#D73A49">-</span><span style="color:#24292E">source</span><span style="color:#D73A49">=</span><span style="color:#24292E">foo.go [other options]</span></span></code></pre>
 <h3>Package mode</h3>
 <p>Package mode works by specifying the package and interface names.
 It is enabled by passing two non-flag arguments: an import path, and a
 comma-separated list of symbols.</p>
 <p>You can use "." to refer to the current path's package.</p>
 <p>Example:</p>
-<pre><code>mockgen database/sql/driver Conn,Driver
-
-# Convenient for `go:generate`.
-mockgen . Conn,Driver</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">mockgen database</span><span style="color:#D73A49">/</span><span style="color:#24292E">sql</span><span style="color:#D73A49">/</span><span style="color:#24292E">driver Conn,Driver</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D"># Convenient for `go:generate`.</span></span>
+<span class="line"><span style="color:#24292E">mockgen . Conn,Driver</span></span></code></pre>
 <h3>Flags</h3>
 <p>The <code>mockgen</code> command is used to generate source code for a mock
 class given a Go source file containing interfaces to be mocked.
@@ -184,14 +184,14 @@ tell mockgen which import to exclude.</p>
 <p>For an example of the use of <code>mockgen</code>, see the <code>sample/</code> directory. In simple
 cases, you will need only the <code>-source</code> flag.</p>
 <h2>Building Mocks</h2>
-<pre><code>type Foo interface {
-  Bar(x int) int
-}
-
-func SUT(f Foo) {
- // ...
-}</code></pre>
-<pre><code>func TestFoo(t *testing.T) {
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#005CC5">type</span><span style="color:#24292E"> Foo interface {</span></span>
+<span class="line"><span style="color:#24292E">  Bar(x </span><span style="color:#005CC5">int</span><span style="color:#24292E">) </span><span style="color:#005CC5">int</span></span>
+<span class="line"><span style="color:#24292E">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">func SUT(f Foo) {</span></span>
+<span class="line"><span style="color:#D73A49"> //</span><span style="color:#005CC5"> ...</span></span>
+<span class="line"><span style="color:#24292E">}</span></span></code></pre>
+<pre><code lang="py">func TestFoo(t *testing.T) {
   ctrl := gomock.NewController(t)
 
   m := NewMockFoo(ctrl)

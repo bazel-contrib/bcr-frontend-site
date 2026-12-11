@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.f938e7fb.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.1cf367c1.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.b5835686.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.465fa4bf.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.29943b37.js" defer=""></script>
-		<script src="/registry.f64fea2a.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.ab80d918.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_rs/0.2.6"></head>
 
 	<body style="margin: 0 auto">
@@ -167,25 +167,25 @@ redistributed release becomes available. Update the lockfile to use the new
 is committed.</p>
 <h3>Global Cargo configuration</h3>
 <p>The root module can configure a shared Cargo configuration file for every Cargo closure, including closures declared by dependencies:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">crate </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_rs//rs:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"crate"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">crate.config(</span></span>
-<span class="line"><span style="color:#E36209">    cargo_config_toml</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:.cargo/config.toml"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    use_home_cargo_credentials</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> True</span><span style="color:#24292E">,  </span><span style="color:#6A737D"># Optional.</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.config(
+    cargo_config_toml = "//:.cargo/config.toml",
+    use_home_cargo_credentials = True,  # Optional.
+)</code></pre>
 <p>Use <code>cargo_config_toml</code> to configure custom Cargo registries such as Artifactory, including <code>[source.crates-io]</code> replacements. Set <code>use_home_cargo_credentials = True</code> when the registry requires credentials from <code>~/.cargo/credentials.toml</code>.</p>
 <p>A closure that supplies <code>crate.from_cargo(cargo_config = ...)</code> uses its own configuration file instead. Only the root module's <code>crate.config</code> applies globally; <code>crate.config</code> tags in dependency modules are ignored.</p>
 <h3>Git dependencies</h3>
 <p>A crate from a GitHub repository is downloaded from <code>codeload.github.com</code> through the Bazel downloader, so it honors <code>--downloader_config</code> and retries failed requests. On first resolution, rules_rs records each GitHub archive's checksum in <code>MODULE.bazel.lock</code>. Later fetches verify that checksum and reuse Bazel's download cache. Commit <code>MODULE.bazel.lock</code> to share the pins across machines.</p>
 <p>If the first archive download fails before a checksum is recorded, the remote is not GitHub, or the repository has submodules, rules_rs falls back to <code>git</code> when allowed. Once an archive is pinned, a download or checksum failure stops the build instead of silently switching to Git. Changing the Git revision creates a new pin; rules_rs does not silently update a saved checksum.</p>
 <p><code>crate.from_cargo</code> allows the Git CLI by default. Set <code>allow_git_cli = False</code> to fail when Git is required:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">crate.from_cargo(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "crates"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    cargo_lock</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:Cargo.lock"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    cargo_toml</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:Cargo.toml"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    allow_git_cli</span><span style="color:#D73A49"> =</span><span style="color:#005CC5"> False</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>crate.from_cargo(
+    name = "crates",
+    cargo_lock = "//:Cargo.lock",
+    cargo_toml = "//:Cargo.toml",
+    allow_git_cli = False,
+)</code></pre>
 <p><code>RULES_RS_ALLOW_GIT</code>, when set, overrides <code>allow_git_cli</code> for all hubs. For example, to disallow Git in CI:</p>
-<pre><code lang="py">common:ci --repo_env=RULES_RS_ALLOW_GIT=false</code></pre>
+<pre><code>common:ci --repo_env=RULES_RS_ALLOW_GIT=false</code></pre>
 <p><code>RULES_RS_ALLOW_GIT</code> must be <code>true</code> or <code>false</code>. When it is unset, each hub uses its own <code>allow_git_cli</code> value.</p>
 <p>GitHub archives may omit files marked <code>export-ignore</code> or rewrite files marked <code>export-subst</code>. If a Git crate needs the complete checkout, use:</p>
 <pre><code>crate.annotation(

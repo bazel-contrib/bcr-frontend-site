@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.65eecf81.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.6b1a7164.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.40bedca0.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.31b68d5f.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.6ab830b1.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.6f43eb4f.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_omniverse/0.3.0"></head>
 
 	<body style="margin: 0 auto">
@@ -122,11 +122,11 @@
 <span class="line"><span style="color:#E36209">    srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> glob([</span><span style="color:#032F62">"assets/**"</span><span style="color:#24292E">]),</span></span>
 <span class="line"><span style="color:#E36209">    bundle_name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "factory_assets"</span><span style="color:#24292E">,</span></span>
 <span class="line"><span style="color:#24292E">)</span></span></code></pre>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel build </span><span style="color:#D73A49">//</span><span style="color:#24292E">:factory_assets</span></span></code></pre>
+<pre><code lang="py">bazel build //:factory_assets</code></pre>
 <p>That's it. The bundle is now a cached, content-addressed build artifact: unchanged assets are never repackaged, and any machine with access to the cache gets the result for free.</p>
 <h3>Kit toolchain</h3>
 <p><code>rules_omniverse</code> does not download or bundle NVIDIA Omniverse Kit. Register an installed SDK only when targets must start Kit or use its <code>repo</code> publisher:</p>
-<pre><code lang="py">kit = use_extension("@rules_omniverse//omniverse:extensions.bzl", "kit")
+<pre><code>kit = use_extension("@rules_omniverse//omniverse:extensions.bzl", "kit")
 kit.local(
     name = "local_kit",
     path = "/opt/nvidia/omniverse/kit",

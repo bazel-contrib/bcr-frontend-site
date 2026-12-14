@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.771cbb78.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.127f8494.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.449edb0f.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.e8b5c985.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.51980110.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.2b7493ce.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bazel_paq/2.0.0"></head>
 
 	<body style="margin: 0 auto">
@@ -87,13 +87,13 @@ which averaged <strong>30.0 ms to hash the Go programming language repository</s
 (157 MB across 14,490 files) in its published standalone benchmark.</p>
 <p>No changes to individual build rules are needed. Add a module and a build
 configuration; the aspect downloads paq automatically.</p>
-<pre><code lang="py">bazel-bin/service/
-├── assets/
-├── assets.paq
-├── server
-├── server.paq
-├── config.json
-└── config.json.paq</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel</span><span style="color:#D73A49">-</span><span style="color:#005CC5">bin</span><span style="color:#D73A49">/</span><span style="color:#24292E">service</span><span style="color:#D73A49">/</span></span>
+<span class="line"><span style="color:#24292E">├── assets</span><span style="color:#D73A49">/</span></span>
+<span class="line"><span style="color:#24292E">├── assets.paq</span></span>
+<span class="line"><span style="color:#24292E">├── server</span></span>
+<span class="line"><span style="color:#24292E">├── server.paq</span></span>
+<span class="line"><span style="color:#24292E">├── config.json</span></span>
+<span class="line"><span style="color:#24292E">└── config.json.paq</span></span></code></pre>
 <blockquote>
 <p>Change a configuration file, and its hash changes. Leave the service binary
 unchanged, and its hash stays the same. Your tooling can upload only what changed.</p>
@@ -103,21 +103,21 @@ outputs get one recursive hash, stored <strong>outside</strong> the directory. M
 outputs from one target each get their own hash.</p>
 <h2>Quick Start</h2>
 <p>Add the module to <code>MODULE.bazel</code>:</p>
-<pre><code>bazel_dep(name = "bazel_paq", version = "2.0.0")</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "bazel_paq"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "2.0.0"</span><span style="color:#24292E">)</span></span></code></pre>
 <p>Add a build configuration to <code>.bazelrc</code>:</p>
-<pre><code>build:paq --aspects=@bazel_paq//:defs.bzl%paq_aspect
-build:paq --output_groups=+paq_files</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">build:paq </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">aspects</span><span style="color:#D73A49">=@</span><span style="color:#24292E">bazel_paq</span><span style="color:#D73A49">//</span><span style="color:#24292E">:defs.bzl</span><span style="color:#D73A49">%</span><span style="color:#24292E">paq_aspect</span></span>
+<span class="line"><span style="color:#24292E">build:paq </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">output_groups</span><span style="color:#D73A49">=+</span><span style="color:#24292E">paq_files</span></span></code></pre>
 <p>Build your targets:</p>
-<pre><code>bazel build --config=paq //...</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel build </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">config</span><span style="color:#D73A49">=</span><span style="color:#24292E">paq </span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span></span></code></pre>
 <p>To run without a <code>.bazelrc</code> configuration:</p>
-<pre><code>bazel build //... --aspects=@bazel_paq//:defs.bzl%paq_aspect --output_groups=+paq_files</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel build </span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span><span style="color:#B31D28;font-style:italic"> --</span><span style="color:#24292E">aspects</span><span style="color:#D73A49">=@</span><span style="color:#24292E">bazel_paq</span><span style="color:#D73A49">//</span><span style="color:#24292E">:defs.bzl</span><span style="color:#D73A49">%</span><span style="color:#24292E">paq_aspect </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">output_groups</span><span style="color:#D73A49">=+</span><span style="color:#24292E">paq_files</span></span></code></pre>
 <h2>Example Workspace</h2>
 <p>The <a href="https://github.com/gregl83/bazel-paq/blob/7f39134ab8662ca7b4706bd24fe33302db7130f8/example" target="_blank" rel="noopener noreferrer">example workspace</a> demonstrates configuration files, infrastructure
 templates, a Python service, and a Rust executable. It includes directory outputs,
 directory and file symlinks, empty artifacts, and a target with multiple outputs.</p>
 <p>From a checkout of this repository:</p>
-<pre><code>cd example
-bazel build --config=paq //...</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cd example</span></span>
+<span class="line"><span style="color:#24292E">bazel build </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">config</span><span style="color:#D73A49">=</span><span style="color:#24292E">paq </span><span style="color:#D73A49">//</span><span style="color:#005CC5">...</span></span></code></pre>
 <p>See its <a href="https://github.com/gregl83/bazel-paq/blob/7f39134ab8662ca7b4706bd24fe33302db7130f8/example/README.md#build-output" target="_blank" rel="noopener noreferrer">build output</a> for the complete layout.
 The tree at the top of this README is a simplified illustration.</p>
 <h2>Aspect Output</h2>
@@ -185,7 +185,7 @@ does not indicate success.</p>
 </div>
 <h2>Verify a Hash</h2>
 <p>With <a href="https://github.com/gregl83/paq">paq</a> 2.0.0 installed:</p>
-<pre><code>paq --follow bazel-bin/service/server
+<pre><code lang="py">paq --follow bazel-bin/service/server
 cat bazel-bin/service/server.paq</code></pre>
 <p>The printed fingerprint should match the JSON string in the <code>.paq</code> file. Use the
 same <a href="https://github.com/gregl83/paq">paq</a> version as the aspect; its fingerprints are not raw <code>b3sum</code> checksums.</p>

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.44dc4caf.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.ab156c59.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.c0e2b08f.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.6efceda4.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.ec9f9be7.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.899b27be.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.5d854e43.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_shtk/1.7.1"></head>
 
 	<body style="margin: 0 auto">
@@ -100,23 +100,23 @@ all you care about is building and running tests from within Bazel.</p>
 </li>
 <li><p><code>find_shtk_system</code>, which discovers an shtk toolchain installed on the
 system.  Use this if you need to install the built scripts.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># Auto-discover the system-provided shtk by looking for shtk(1) in the PATH.</span></span>
-<span class="line"><span style="color:#24292E">find_shtk_system </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_shtk//:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"find_shtk_system"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(find_shtk_system, </span><span style="color:#032F62">"shtk_autoconf"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@shtk_autoconf//:toolchain"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Auto-discover the system-provided shtk by looking for shtk(1) in the PATH</span></span>
-<span class="line"><span style="color:#6A737D"># and ensure that the discovered toolchain provides a minimum shtk version.</span></span>
-<span class="line"><span style="color:#24292E">find_shtk_system </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_shtk//:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"find_shtk_system"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">find_shtk_system.settings(</span><span style="color:#E36209">min_version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "1.7"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(find_shtk_system, </span><span style="color:#032F62">"shtk_autoconf"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@shtk_autoconf//:toolchain"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Load a system-provided shtk from the given location.</span></span>
-<span class="line"><span style="color:#24292E">find_shtk_system </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_shtk//:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"find_shtk_system"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">find_shtk_system.settings(</span><span style="color:#E36209">shtk_path</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "/usr/local/bin/shtk"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(find_shtk_system, </span><span style="color:#032F62">"shtk_autoconf"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@shtk_autoconf//:toolchain"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py"># Auto-discover the system-provided shtk by looking for shtk(1) in the PATH.
+find_shtk_system = use_extension("@rules_shtk//:extensions.bzl", "find_shtk_system")
+use_repo(find_shtk_system, "shtk_autoconf")
+register_toolchains("@shtk_autoconf//:toolchain")
+
+# Auto-discover the system-provided shtk by looking for shtk(1) in the PATH
+# and ensure that the discovered toolchain provides a minimum shtk version.
+find_shtk_system = use_extension("@rules_shtk//:extensions.bzl", "find_shtk_system")
+find_shtk_system.settings(min_version = "1.7")
+use_repo(find_shtk_system, "shtk_autoconf")
+register_toolchains("@shtk_autoconf//:toolchain")
+
+# Load a system-provided shtk from the given location.
+find_shtk_system = use_extension("@rules_shtk//:extensions.bzl", "find_shtk_system")
+find_shtk_system.settings(shtk_path = "/usr/local/bin/shtk")
+use_repo(find_shtk_system, "shtk_autoconf")
+register_toolchains("@shtk_autoconf//:toolchain")</code></pre>
 </li>
 </ul>
 <h2>Set up with legacy workspace</h2>
@@ -126,7 +126,7 @@ system.  Use this if you need to install the built scripts.</p>
 <p>You can find fully-defined examples under <a href="https://github.com/jmmv/rules_shtk/blob/ef63a3366f4f9a706a8c571274d11f798229e4b1/examples" target="_blank" rel="noopener noreferrer">examples</a>.  This section
 just gives you a quick overview of what you can do.</p>
 <p>Define binaries like this:</p>
-<pre><code lang="py">load("@rules_shtk//:rules.bzl", "shtk_binary")
+<pre><code>load("@rules_shtk//:rules.bzl", "shtk_binary")
 
 shtk_binary(
     name = "hello",

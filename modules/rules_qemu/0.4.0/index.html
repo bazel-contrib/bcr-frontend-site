@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.1d72a956.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.55f41508.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.64e513eb.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.54a9f28a.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.4309c171.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.0b9b4301.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.a3cd393f.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_qemu/0.4.0"></head>
 
 	<body style="margin: 0 auto">
@@ -152,7 +152,7 @@ binary through the matching QEMU user-mode emulator.</p>
 <span class="line"><span style="color:#E36209">    target_platform</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//platforms:linux_riscv64_musl"</span><span style="color:#24292E">,</span></span>
 <span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>Then run it like any other Bazel executable:</p>
-<pre><code lang="py">bazel run //:hello_riscv64</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel run </span><span style="color:#D73A49">//</span><span style="color:#24292E">:hello_riscv64</span></span></code></pre>
 <p><code>qemu_binary</code> applies a platform transition to <code>binary</code>, selects the QEMU
 toolchain for that target platform, and emits a hermetic launcher containing
 the target binary and emulator in its runfiles.</p>
@@ -174,7 +174,7 @@ target platform selects the machine that will run QEMU.</p>
 <p>The module registers standard system toolchains for Linux x86_64 and Linux
 aarch64 workers. Select a guest with <code>--@rules_qemu//qemu:system_target</code> using
 the full QEMU target name. This command selects AArch64 for <code>//:vm_image</code>.</p>
-<pre><code>bazel build --@rules_qemu//qemu:system_target=aarch64-softmmu //:vm_image</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel build </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#D73A49">@</span><span style="color:#24292E">rules_qemu</span><span style="color:#D73A49">//</span><span style="color:#24292E">qemu:system_target</span><span style="color:#D73A49">=</span><span style="color:#24292E">aarch64</span><span style="color:#D73A49">-</span><span style="color:#24292E">softmmu </span><span style="color:#D73A49">//</span><span style="color:#24292E">:vm_image</span></span></code></pre>
 <p>The default value is empty. That leaves guest selection to any registered
 <code>system_toolchain</code> tags with matching <code>target_settings</code>. With an explicit
 guest, only tags for that guest can match. Matching tags registered by the
@@ -185,7 +185,7 @@ precedence over command-line flags and rule transitions. For per-rule guest
 selection, leave the platform flag unset and use a command-line flag or rule
 transition.</p>
 <p>Module extension tags can supply their own selection criteria and metadata.</p>
-<pre><code># MODULE.bazel
+<pre><code lang="py"># MODULE.bazel
 qemu = use_extension("@rules_qemu//qemu/extension:qemu.bzl", "qemu")
 qemu.system_toolchain(
     system_target = "riscv64-softmmu",

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.1d72a956.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.bef6f15d.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.3896a3fc.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.42bca03a.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.f7b46c1a.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.5990889b.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.62f67116.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/bant/0.3.7"></head>
 
 	<body style="margin: 0 auto">
@@ -150,11 +150,11 @@ for some reason that can't be derived from the include files it provides
 (and you can't correctly mark it as <code>alwayslink</code> because it is coming
 from some external project for instance), you can add a comment that
 contains the word 'keep' in the line in question.</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cc_library(</span></span>
-<span class="line"><span style="color:#E36209">  deps</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">    ":foo"</span><span style="color:#6A737D">  # keep</span></span>
-<span class="line"><span style="color:#24292E">  ]</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">cc_library(
+  deps = [
+    ":foo"  # keep
+  ]
+)</code></pre>
 <p>Note, a well-defined project should not need this. This feature provides
 an escape hatch if needed. With <code>-k</code>, <code>bant</code> will be
 strict and ignore <code># keep</code> comments and emit the removal edit anyway.</p>
@@ -179,7 +179,7 @@ C++ targets.</p>
 would use, and is missing virtual includes (provided by <code>cc_library()</code> with
 <code>include_prefix</code>) so less accurate than tools that make use of bazel actions,
 but should work pretty well for a typical bazel project already.</p>
-<pre><code lang="py">bant compile-flags -o compile_flags.txt
+<pre><code>bant compile-flags -o compile_flags.txt
   # or
   bant compilation-db -o compile_commands.json</code></pre>
 <p>If you inspect these files: the path to external includes in the compilation

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.1d72a956.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.42bca03a.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.f7b46c1a.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.199a07a5.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.53b8f552.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.0e5aa58e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.62f67116.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.a01312b7.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/aws_sdk/1.11.876.bcr.6"></head>
 
 	<body style="margin: 0 auto">
@@ -111,13 +111,13 @@
 <li><p>Create your build directory. Replace <code>&lt;BUILD_DIR&gt;</code> with your build directory name:</p>
 </li>
 <li><p>Build the project:</p>
-<pre><code lang="py">cd &lt;BUILD_DIR&gt;
-cmake &lt;path-to-root-of-this-source-code&gt; \
--DCMAKE_BUILD_TYPE=Debug \
--DCMAKE_INSTALL_PREFIX=&lt;path-to-install&gt; \
--DBUILD_ONLY="s3"
-cmake --build . --config=Debug
-cmake --install . --config=Debug</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cd </span><span style="color:#D73A49">&lt;</span><span style="color:#005CC5">BUILD_DIR</span><span style="color:#D73A49">&gt;</span></span>
+<span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">&lt;</span><span style="color:#24292E">path</span><span style="color:#D73A49">-</span><span style="color:#24292E">to</span><span style="color:#D73A49">-</span><span style="color:#24292E">root</span><span style="color:#D73A49">-</span><span style="color:#24292E">of</span><span style="color:#D73A49">-</span><span style="color:#24292E">this</span><span style="color:#D73A49">-</span><span style="color:#24292E">source</span><span style="color:#D73A49">-</span><span style="color:#24292E">code</span><span style="color:#D73A49">&gt;</span><span style="color:#24292E"> \</span></span>
+<span class="line"><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_BUILD_TYPE</span><span style="color:#D73A49">=</span><span style="color:#24292E">Debug \</span></span>
+<span class="line"><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_INSTALL_PREFIX</span><span style="color:#D73A49">=&lt;</span><span style="color:#24292E">path</span><span style="color:#D73A49">-</span><span style="color:#24292E">to</span><span style="color:#D73A49">-</span><span style="color:#24292E">install</span><span style="color:#D73A49">&gt;</span><span style="color:#24292E"> \</span></span>
+<span class="line"><span style="color:#D73A49">-</span><span style="color:#005CC5">DBUILD_ONLY</span><span style="color:#D73A49">=</span><span style="color:#032F62">"s3"</span></span>
+<span class="line"><span style="color:#24292E">cmake </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">build . </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">config</span><span style="color:#D73A49">=</span><span style="color:#24292E">Debug</span></span>
+<span class="line"><span style="color:#24292E">cmake </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">install . </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">config</span><span style="color:#D73A49">=</span><span style="color:#24292E">Debug</span></span></code></pre>
 <p><strong><em>NOTE:</em></strong> BUILD_ONLY is an optional flag used to list only the services you are using. Building the whole SDK can take a long time. Also, check out the list of <a href="https://github.com/aws/aws-sdk-cpp/blob/45900fbb43af23589154f8dfbc4f8a4298480dd9/docs/CMake_Parameters.md" target="_blank" rel="noopener noreferrer">CMake parameters</a></p>
 </li>
 </ol>
@@ -148,22 +148,22 @@ If you do enable it, install zlib as follows:</p>
 <p>You must install the <a href="https://mac.install.guide/commandlinetools/4.html">xcode command line tools</a>. This is required for Apple clang and gcc. This also installs libcurl as well.</p>
 <blockquote>
 <p>:warning: If you are using macOS Sonoma, there is a <a href="https://github.com/aws/aws-sdk-cpp/issues/2804">known issue</a> where using libcurl version 8.4.0 on macOS can lead to issues. <a href="https://github.com/curl/curl/issues/12525">This issue is being tracked with curl and Apple</a>. In the meanwhile, please use an updated version of <a href="https://formulae.brew.sh/formula/curl">curl from Homebrew</a>. You can include this in your project via the CMAKE_PREFIX_PATH.</p>
-<pre><code>cmake -DCMAKE_PREFIX_PATH="/opt/homebrew/opt/curl/" \
- -DAUTORUN_UNIT_TESTS=OFF \
- -DBUILD_ONLY="s3" \
- -DCMAKE_INSTALL_PREFIX="~/sdk-install" \
- ..</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">-</span><span style="color:#005CC5">DCMAKE_PREFIX_PATH</span><span style="color:#D73A49">=</span><span style="color:#032F62">"/opt/homebrew/opt/curl/"</span><span style="color:#24292E"> \</span></span>
+<span class="line"><span style="color:#D73A49"> -</span><span style="color:#005CC5">DAUTORUN_UNIT_TESTS</span><span style="color:#D73A49">=</span><span style="color:#005CC5">OFF</span><span style="color:#24292E"> \</span></span>
+<span class="line"><span style="color:#D73A49"> -</span><span style="color:#005CC5">DBUILD_ONLY</span><span style="color:#D73A49">=</span><span style="color:#032F62">"s3"</span><span style="color:#24292E"> \</span></span>
+<span class="line"><span style="color:#D73A49"> -</span><span style="color:#005CC5">DCMAKE_INSTALL_PREFIX</span><span style="color:#D73A49">=</span><span style="color:#032F62">"~/sdk-install"</span><span style="color:#24292E"> \</span></span>
+<span class="line"><span style="color:#24292E"> ..</span></span></code></pre>
 </blockquote>
 <h3>Building for Android</h3>
 <p>To build for Android, add <code>-DTARGET_ARCH=ANDROID</code> to your CMake command line. Currently, we support Android APIs from 19 to 28 with Android NDK 19c, and we are using the built-in CMake toolchain file supplied by Android NDK, assuming you have the appropriate environment variables (ANDROID_NDK) set.</p>
 <h5>Android on Windows</h5>
 <p>Building for Android on Windows requires some additional setup. In particular, you will need to run CMake from a Visual Studio developer command prompt (2015 or higher). Additionally, you will need 'git' and 'patch' in your path. If you have Git installed on a Windows system, then the patch is likely found in a sibling directory (.../Git/usr/bin/). Once you've verified these requirements, your CMake command line will change slightly to use nmake:</p>
-<pre><code>cmake -G "NMake Makefiles" `-DTARGET_ARCH=ANDROID` &lt;other options&gt; ..</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">-</span><span style="color:#24292E">G </span><span style="color:#032F62">"NMake Makefiles"</span><span style="color:#B31D28;font-style:italic"> `</span><span style="color:#D73A49;font-style:italic">-</span><span style="color:#005CC5;font-style:italic">DTARGET_ARCH</span><span style="color:#B31D28;font-style:italic">=</span><span style="color:#005CC5;font-style:italic">ANDROID</span><span style="color:#B31D28;font-style:italic">`</span><span style="color:#D73A49"> &lt;</span><span style="color:#24292E">other options</span><span style="color:#D73A49">&gt;</span><span style="color:#24292E"> ..</span></span></code></pre>
 <p>Nmake builds targets in a serial fashion. To make things quicker, we recommend installing JOM as an alternative to nmake and then changing the CMake invocation to:</p>
-<pre><code>cmake -G "NMake Makefiles JOM" `-DTARGET_ARCH=ANDROID` &lt;other options&gt; ..</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">cmake </span><span style="color:#D73A49">-</span><span style="color:#24292E">G </span><span style="color:#032F62">"NMake Makefiles JOM"</span><span style="color:#B31D28;font-style:italic"> `</span><span style="color:#D73A49;font-style:italic">-</span><span style="color:#005CC5;font-style:italic">DTARGET_ARCH</span><span style="color:#B31D28;font-style:italic">=</span><span style="color:#005CC5;font-style:italic">ANDROID</span><span style="color:#B31D28;font-style:italic">`</span><span style="color:#D73A49"> &lt;</span><span style="color:#24292E">other options</span><span style="color:#D73A49">&gt;</span><span style="color:#24292E"> ..</span></span></code></pre>
 <h3>Building aws-sdk-cpp - Using vcpkg</h3>
 <p>You can download and install aws-sdk-cpp using the <a href="https://github.com/Microsoft/vcpkg">vcpkg</a> dependency manager:</p>
-<pre><code>git clone https://github.com/Microsoft/vcpkg.git
+<pre><code lang="py">git clone https://github.com/Microsoft/vcpkg.git
 cd vcpkg
 ./bootstrap-vcpkg.sh
 ./vcpkg integrate install

@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.10cc8443.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.f095496e.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.d6a781ec.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.ec1e97b5.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.5cf8d547.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.107b199e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.66480e6d.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.9ada4827.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_periphery/0.3.0"></head>
 
 	<body style="margin: 0 auto">
@@ -96,11 +96,11 @@ For a released Periphery archive:</p>
 <span class="line"><span style="color:#24292E">)</span></span>
 <span class="line"><span style="color:#24292E">use_repo(periphery, </span><span style="color:#032F62">"periphery_generated"</span><span style="color:#24292E">)</span></span></code></pre>
 <p>Or, to use a Periphery binary from your local machine:</p>
-<pre><code lang="py">periphery = use_extension("@rules_periphery//:extensions.bzl", "periphery")
-periphery.local_binary(
-    # Absolute, or relative to the workspace root.
-    path = "path/to/periphery",
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">periphery </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_periphery//:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"periphery"</span><span style="color:#24292E">)</span></span>
+<span class="line"><span style="color:#24292E">periphery.local_binary(</span></span>
+<span class="line"><span style="color:#6A737D">    # Absolute, or relative to the workspace root.</span></span>
+<span class="line"><span style="color:#E36209">    path</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "path/to/periphery"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p><code>local_binary</code> refers to a path on disk, which Bazel neither builds nor tracks.</p>
 <p>The configured binary is exposed to the scan rules as a toolchain; you don't
 need to reference it directly. <code>use_repo(periphery, "periphery_generated")</code> is
@@ -109,9 +109,9 @@ entry point.</p>
 <h2>Signing in</h2>
 <p>Periphery requires an account to scan. To sign in with the configured binary,
 without installing Periphery separately, add <code>periphery_bin</code> to <code>use_repo</code>:</p>
-<pre><code>use_repo(periphery, "periphery_bin", "periphery_generated")</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">use_repo(periphery, </span><span style="color:#032F62">"periphery_bin"</span><span style="color:#24292E">, </span><span style="color:#032F62">"periphery_generated"</span><span style="color:#24292E">)</span></span></code></pre>
 <p>Then run:</p>
-<pre><code>bazel run @periphery_bin//:periphery -- auth login</code></pre>
+<pre><code lang="py">bazel run @periphery_bin//:periphery -- auth login</code></pre>
 <p>Sign-in completes in your browser, and scans run with <code>bazel run</code> use the
 stored credential. For CI, provide an access token through <code>PERIPHERY_TOKEN</code>
 instead. See

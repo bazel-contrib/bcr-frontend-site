@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.10cc8443.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.01bf6d77.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.99554906.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.4a031768.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.331817e8.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.107b199e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.195ffbc5.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.be514abc.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_py/2.0.0-rc1"></head>
 
 	<body style="margin: 0 auto">
@@ -183,12 +183,12 @@ interpreter extension—rules_python is not required as a toolchain provider.</p
 <p>The <code>//py</code> and <code>//uv</code> extension paths provide stable APIs for interpreter provisioning
 and dependency resolution. They graduated from <code>//py/unstable</code> and <code>//uv/unstable</code> in rules_py v2.0.0.</p>
 </div>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">interpreters </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_py//py:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"python_interpreters"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">interpreters.toolchain(</span><span style="color:#E36209">python_version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "3.12"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(interpreters, </span><span style="color:#032F62">"python_interpreters"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@python_interpreters//:all"</span><span style="color:#24292E">)</span></span></code></pre>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># .bazelrc</span></span>
-<span class="line"><span style="color:#24292E">common </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#D73A49">@</span><span style="color:#24292E">rules_py</span><span style="color:#D73A49">//</span><span style="color:#24292E">py:python_version</span><span style="color:#D73A49">=</span><span style="color:#005CC5">3.12</span></span></code></pre>
+<pre><code lang="py">interpreters = use_extension("@rules_py//py:extensions.bzl", "python_interpreters")
+interpreters.toolchain(python_version = "3.12")
+use_repo(interpreters, "python_interpreters")
+register_toolchains("@python_interpreters//:all")</code></pre>
+<pre><code># .bazelrc
+common --@rules_py//py:python_version=3.12</code></pre>
 <p>This enables cross-compilation from any host to any target without host-installed Python, and is the foundation for
 correct toolchain selection in RBE environments.</p>
 <h3>Idiomatic <code>site-packages</code> Layout</h3>
@@ -202,7 +202,7 @@ sandbox</li>
 </ul>
 <h3>Experimental Indexed Imports</h3>
 <p>Large repositories can avoid creating a separate wheel-package symlink for every Python binary and test:</p>
-<pre><code lang="py"># .bazelrc
+<pre><code># .bazelrc
 common --@rules_py//py:experimental_indexed_imports=true</code></pre>
 <p>When enabled, each private runtime virtual environment registers an import finder backed by a small ownership index.
 Packages with executable <code>.pth</code> files, native-layout requirements, or ambiguous ownership keep their physical

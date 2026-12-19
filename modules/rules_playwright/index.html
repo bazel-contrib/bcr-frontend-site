@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.10cc8443.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.067964c3.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.baf9d9cd.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.9b8d25af.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.124cd581.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.107b199e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.7cbf9e57.js" defer=""></script>
-		<script src="/registry.0847ef87.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.fb3a746c.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_playwright/0.5.3"></head>
 
 	<body style="margin: 0 auto">
@@ -87,59 +87,59 @@
 </ul>
 <h2>Setup</h2>
 <p>Add the following to your <code>MODULE.bazel</code> file:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_playwright"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.0.0"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">playwright </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_playwright//playwright:extensions.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"playwright"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">playwright.repo(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "playwright"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    playwright_version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "MATCH_YOUR_PACKAGE_JSON"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(playwright, </span><span style="color:#032F62">"playwright"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">bazel_dep(name = "rules_playwright", version = "0.0.0")
+
+playwright = use_extension("@rules_playwright//playwright:extensions.bzl", "playwright")
+playwright.repo(
+    name = "playwright",
+    playwright_version = "MATCH_YOUR_PACKAGE_JSON",
+)
+use_repo(playwright, "playwright")</code></pre>
 <h2>Usage with rules_js</h2>
 <p>Here's an example of how to use <code>rules_playwright</code> with Playwright's test runner and <code>rules_js</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@npm//:defs.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"npm_link_all_packages"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@npm//:@playwright/test/package_json.bzl"</span><span style="color:#24292E">, </span><span style="color:#E36209">playwright_bin</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "bin"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">npm_link_all_packages(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "node_modules"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">playwright_bin.playwright_test(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "test"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    args</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"test"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    data</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">        "playwright.config.ts"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "tests/example.spec.ts"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "//:node_modules/@playwright/test"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "@playwright//:chromium-headless-shell"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "@playwright//:firefox"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "@playwright//:webkit"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">    ],</span></span>
-<span class="line"><span style="color:#E36209">    env</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> {</span></span>
-<span class="line"><span style="color:#032F62">        "PLAYWRIGHT_BROWSERS_PATH"</span><span style="color:#24292E">: </span><span style="color:#032F62">"$(rootpath @playwright//:chromium-headless-shell)/../"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">    },</span></span>
-<span class="line"><span style="color:#E36209">    tags</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"no-sandbox"</span><span style="color:#24292E">],  </span><span style="color:#6A737D"># Required for Firefox on macOS</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@npm//:@playwright/test/package_json.bzl", playwright_bin = "bin")
+
+npm_link_all_packages(name = "node_modules")
+
+playwright_bin.playwright_test(
+    name = "test",
+    args = ["test"],
+    data = [
+        "playwright.config.ts",
+        "tests/example.spec.ts",
+        "//:node_modules/@playwright/test",
+        "@playwright//:chromium-headless-shell",
+        "@playwright//:firefox",
+        "@playwright//:webkit",
+    ],
+    env = {
+        "PLAYWRIGHT_BROWSERS_PATH": "$(rootpath @playwright//:chromium-headless-shell)/../",
+    },
+    tags = ["no-sandbox"],  # Required for Firefox on macOS
+)</code></pre>
 <p>For a complete example, see <a href="https://github.com/mrmeku/rules_playwright/blob/bf4a6acf00321e30df612e4af8ef900f51bc4fe3/examples/rules_js" target="_blank" rel="noopener noreferrer">examples/rules_js</a>.</p>
 <h2>Integrity Verification</h2>
 <p>You can use the <code>playwright_integrity_map</code> rule to generate integrity hashes for browser downloads:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_playwright//playwright:defs.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"playwright_browser_matrix"</span><span style="color:#24292E">, </span><span style="color:#032F62">"playwright_integrity_map"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">playwright_integrity_map(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "integrity_map"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    browsers</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> playwright_browser_matrix(</span></span>
-<span class="line"><span style="color:#E36209">        browser_names</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">            "chromium-headless-shell"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">            "firefox"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">            "webkit"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">        ],</span></span>
-<span class="line"><span style="color:#E36209">        platforms</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">            "mac14-arm64"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">            "ubuntu20.04-x64"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">        ],</span></span>
-<span class="line"><span style="color:#E36209">        playwright_repo_name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "playwright"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">    ),</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>load("@rules_playwright//playwright:defs.bzl", "playwright_browser_matrix", "playwright_integrity_map")
+
+playwright_integrity_map(
+    name = "integrity_map",
+    browsers = playwright_browser_matrix(
+        browser_names = [
+            "chromium-headless-shell",
+            "firefox",
+            "webkit",
+        ],
+        platforms = [
+            "mac14-arm64",
+            "ubuntu20.04-x64",
+        ],
+        playwright_repo_name = "playwright",
+    ),
+)</code></pre>
 <p>Then add the generated integrity values to your MODULE.bazel file:</p>
-<pre><code lang="py">playwright.repo(
+<pre><code>playwright.repo(
     name = "playwright",
     playwright_version = "1.50.1",
     integrity_path_map = {

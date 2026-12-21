@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.fb18d197.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.13aa606f.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.c1c70260.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.55362a4b.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.8fa61dfa.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.107b199e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.a43637bb.js" defer=""></script>
-		<script src="/registry.9ab3efa3.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.5395d10b.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_pycross/2.3.0"></head>
 
 	<body style="margin: 0 auto">
@@ -78,7 +78,7 @@
 <p><code>rules_pycross</code> imports Python lock files (<code>uv</code>, <code>PDM</code>, <code>Poetry</code>, and PEP 751 <code>pylock.toml</code>) into Bazel. It downloads pre-built wheels and builds source distributions, including C, C++, and Rust extensions. Source builds run in Bazel build actions rather than during repository setup.</p>
 <p>Paired with <a href="https://github.com/hermeticbuild/hermetic-llvm">hermetic-llvm</a> (<code>llvm</code> on the Bazel Central Registry), <code>rules_pycross</code> can cross-compile wheels between Linux and macOS from either host. Linux and macOS are tested in <a href="https://github.com/jvolkman/rules_pycross/actions/workflows/ci.yml">CI</a>; Windows is not tested.</p>
 <div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></g></svg>Note</p>
-<p>Version 2.0 overhauled <code>rules_pycross</code> (<a href="https://github.com/jvolkman/rules_pycross/pull/243">#243</a>). See the <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG</a> for breaking changes and <a href="#migrating-from-1x">Migrating from 1.x</a> below. The 1.x line remains on the <a href="https://github.com/jvolkman/rules_pycross/tree/v1"><code>v1</code></a> branch.</p>
+<p>Version 2.0 overhauled <code>rules_pycross</code> (<a href="https://github.com/jvolkman/rules_pycross/pull/243">#243</a>). See the <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG</a> for breaking changes and <a href="#migrating-from-1x">Migrating from 1.x</a> below. The 1.x line remains on the <a href="https://github.com/jvolkman/rules_pycross/tree/v1"><code>v1</code></a> branch.</p>
 </div>
 <h2>Contents</h2>
 <ul>
@@ -266,70 +266,70 @@ backend runs.</p>
 </tbody></table>
 <h3>Transitive package aliases</h3>
 <p><code>"*"</code> does not include <code>"transitive"</code>. Add <code>"transitive"</code> explicitly when you want <code>@pypi//&lt;pkg&gt;</code> labels for indirect dependencies:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"default"</span><span style="color:#24292E">, </span><span style="color:#032F62">"transitive"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">uv.repo(
+    dependency_groups = ["default", "transitive"],
+    workspace = "pypi",
+)</code></pre>
 <p>If the lock file has several versions of an indirect dependency, its alias chooses between them with a <code>select()</code> on the resolution markers. When markers cannot tell them apart, <code>rules_pycross</code> warns and uses the highest version.</p>
 <h3>Testonly dependencies and precedence</h3>
 <p>Appending <code>;testonly</code> marks those generated targets <code>testonly = True</code>. It also moves them from <code>all_requirements</code> into <code>all_testonly_requirements</code> in <code>requirements.bzl</code>.</p>
 <p><code>"transitive;testonly"</code> marks only indirect packages that are reachable exclusively from <code>testonly</code> groups. Packages shared with production groups stay non-testonly:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"default"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:test;testonly"</span><span style="color:#24292E">, </span><span style="color:#032F62">"transitive;testonly"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>uv.repo(
+    dependency_groups = ["default", "group:test;testonly", "transitive;testonly"],
+    workspace = "pypi",
+)</code></pre>
 <p>Specifiers apply in order, and later entries win. <code>"*"</code> sets the <code>testonly</code> state for every group and clears earlier overrides:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># Everything is testonly except group:dev</span></span>
-<span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"*;testonly"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:dev"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Only group:test is testonly</span></span>
-<span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"*"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:test;testonly"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># The trailing "*" clears the earlier testonly mark on group:dev</span></span>
-<span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"group:dev;testonly"</span><span style="color:#24292E">, </span><span style="color:#032F62">"*"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code># Everything is testonly except group:dev
+uv.repo(
+    dependency_groups = ["*;testonly", "group:dev"],
+    workspace = "pypi",
+)
+
+# Only group:test is testonly
+uv.repo(
+    dependency_groups = ["*", "group:test;testonly"],
+    workspace = "pypi",
+)
+
+# The trailing "*" clears the earlier testonly mark on group:dev
+uv.repo(
+    dependency_groups = ["group:dev;testonly", "*"],
+    workspace = "pypi",
+)</code></pre>
 <hr>
 <h2>Workspaces and package settings</h2>
 <h3>Monorepos and multiple lock files</h3>
 <p>A workspace lock file can feed one shared repository or separate repositories per member. Repositories in the same <code>workspace()</code> share backing per-package repositories, so common wheels and source builds run once:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">uv </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_pycross//pycross/extensions:uv.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"uv"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">uv.workspace(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    lock_file</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:uv.lock"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># All workspace members in one repo:</span></span>
-<span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lock_all"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    projects</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"*"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Or separate repos per member:</span></span>
-<span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lock_a"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    projects</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"project-a"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">uv.repo(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lock_b"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    projects</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"project-b"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"default"</span><span style="color:#24292E">, </span><span style="color:#032F62">"optional:grpc"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:testing"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(uv, </span><span style="color:#032F62">"lock_all"</span><span style="color:#24292E">, </span><span style="color:#032F62">"lock_a"</span><span style="color:#24292E">, </span><span style="color:#032F62">"lock_b"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code>uv = use_extension("@rules_pycross//pycross/extensions:uv.bzl", "uv")
+
+uv.workspace(
+    name = "shared",
+    lock_file = "//:uv.lock",
+)
+
+# All workspace members in one repo:
+uv.repo(
+    name = "lock_all",
+    projects = ["*"],
+    workspace = "shared",
+)
+
+# Or separate repos per member:
+uv.repo(
+    name = "lock_a",
+    projects = ["project-a"],
+    workspace = "shared",
+)
+uv.repo(
+    name = "lock_b",
+    projects = ["project-b"],
+    dependency_groups = ["default", "optional:grpc", "group:testing"],
+    workspace = "shared",
+)
+use_repo(uv, "lock_all", "lock_a", "lock_b")</code></pre>
 <p>When a repository covers multiple projects, each group in <code>dependency_groups</code> only needs to exist in one of them.</p>
 <p>For independent lock files, declare separate <code>workspace()</code> tags:</p>
-<pre><code lang="py">uv.workspace(
+<pre><code>uv.workspace(
     name = "frontend_deps",
     lock_file = "//frontend:uv.lock",
 )
@@ -372,13 +372,21 @@ uv.package(
     workspace = "shared",
 )
 
-# Patch matplotlib after wheel installation:
-uv.package(
-    name = "matplotlib",
-    post_install_patches = ["//:matplotlib.patch"],
+# Patch all wheels of matplotlib (prebuilt, local, and sdist-built), or match specific platform wheels:
+uv.wheel(
+    package = "matplotlib",
+    patches = ["//:matplotlib.patch"],
     workspace = "shared",
+)
+
+uv.wheel(
+    package = "torch",
+    match = "*manylinux*",
+    patches = ["//:torch_linux_rpath.patch"],
+    exclude_globs = ["**/*.so.debug"],
+    workspace = "*",  # applies to every workspace declared by this module
 )</code></pre>
-<p>Common <code>package()</code> attributes (see <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_uv.md" target="_blank" rel="noopener noreferrer"><code>docs/ext_uv.md</code></a> for the full list):</p>
+<p>Common <code>package()</code> attributes (see <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_uv.md" target="_blank" rel="noopener noreferrer"><code>docs/ext_uv.md</code></a> for the full list):</p>
 <table>
 <thead>
 <tr>
@@ -391,8 +399,12 @@ uv.package(
 <td><code>"auto"</code> (prefer wheel, else sdist), <code>"always"</code> (build from source), or <code>"never"</code> (wheels only; a <code>build_target</code> is still used).</td>
 </tr>
 <tr>
-<td><code>pre_build_patches</code>, <code>post_install_patches</code></td>
-<td>Unified diff patches applied atomically before building or after installing (supports git renames, copies, mode changes, and empty files).</td>
+<td><code>pre_build_patches</code></td>
+<td>Unified diff patches applied atomically to the sdist source tree before building (supports git renames, copies, mode changes, and empty files).</td>
+</tr>
+<tr>
+<td><code>post_install_patches</code></td>
+<td>Deprecated shorthand for <code>wheel(package = ..., match = "*", patches = ...)</code>.</td>
 </tr>
 <tr>
 <td><code>ignore_dependencies</code>, <code>extra_dependencies</code></td>
@@ -417,6 +429,44 @@ uv.package(
 <tr>
 <td><code>extra_build_tools</code>, <code>build_backend</code>, <code>build_target</code>, <code>build_tools_repo</code></td>
 <td>Source-build configuration (see <a href="#building-from-source">Building from source</a>).</td>
+</tr>
+</tbody></table>
+<h3>Per-wheel patching and customization</h3>
+<p><code>wheel()</code> patches or customizes matching wheels of a locked package (prebuilt remote wheels, <code>local_wheels</code>, sdist-built wheels, and <code>build_target</code> wheels) with regenerated <code>.dist-info/RECORD</code> digests. Multiple <code>wheel()</code> tags compose in declaration order, and identical wheel customizations deduplicate across workspaces.</p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>package</code></td>
+<td>Locked package key (<code>name</code> or <code>name@version</code>).</td>
+</tr>
+<tr>
+<td><code>match</code></td>
+<td>Case-sensitive <code>fnmatch</code> glob matched against the wheel filename (defaults to <code>"*"</code>).</td>
+</tr>
+<tr>
+<td><code>patches</code></td>
+<td>Unified diff patches applied relative to the wheel archive root (before inspection for prebuilt/local wheels, and in a separate <code>PycrossPatchWheel</code> action for sdist/<code>build_target</code> wheels).</td>
+</tr>
+<tr>
+<td><code>exclude_globs</code></td>
+<td>Additional file globs excluded during installation of matching wheels.</td>
+</tr>
+<tr>
+<td><code>site_paths</code>, <code>bin_paths</code>, <code>data_paths</code>, <code>include_paths</code></td>
+<td>Per-wheel overrides for auto-detected wheel paths.</td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td>Workspace name (inferred if the module defines one workspace), or <code>"*"</code> for all workspaces declared by this module.</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>Optional source URL/path (or <code>"*"</code>) to disambiguate multi-source forks.</td>
 </tr>
 </tbody></table>
 <hr>
@@ -541,6 +591,19 @@ meson_build(
     pkg_config_files = [":gen_openblas_pc_file"],
     sdist = "@pypi//numpy:sdist",
 )</code></pre>
+<h3>Native library build environment</h3>
+<p>Pycross gives wheel build backends an ordered list of the static archives and Windows import libraries it stages for the build. When Pycross sets up a C/C++ layer, it exports two environment variables.</p>
+<ul>
+<li><code>PYCROSS_LIBRARY_PATH</code> holds the absolute path to the directory containing the staged libraries.</li>
+<li><code>PYCROSS_LINK_LIBRARIES</code> holds the primary filenames in staging order, separated by the host's list separator: <code>:</code> on POSIX hosts (including macOS) and <code>;</code> on Windows. Each entry is a basename relative to <code>PYCROSS_LIBRARY_PATH</code>. If two inputs have the same staged filename, the first staged file wins and the name appears once. The separator follows the host running the build backend, including when cross-compiling. Filenames containing the host separator are unsupported.</li>
+</ul>
+<p>For example, Pycross stages <code>libfoo.pic.a</code> followed by <code>libbar.a</code>. The directory contains both archives and a lookup alias for <code>libfoo.pic.a</code>.</p>
+<pre><code>libfoo.pic.a
+  libfoo.a -&gt; libfoo.pic.a
+  libbar.a</code></pre>
+<p>On a POSIX host, <code>PYCROSS_LINK_LIBRARIES</code> is <code>libfoo.pic.a:libbar.a</code>; on Windows, it is <code>libfoo.pic.a;libbar.a</code>. Pycross leaves the <code>libfoo.a</code> alias out so a backend does not pick up the same archive twice when reading the list.</p>
+<p>The list also excludes shared libraries, runtime DLLs, and toolchain runtime libraries. Its value is empty when no eligible libraries are staged. Pycross generates the value only when it sets up a C/C++ layer.</p>
+<p>A backend can join each filename with <code>PYCROSS_LIBRARY_PATH</code> to get the full path and decide which libraries and flags to pass to the linker. The list carries filenames only and omits linker flags and settings such as <code>alwayslink</code>.</p>
 <h3>Linking against libraries in other wheels</h3>
 <p>When an sdist links against C/C++ libraries shipped inside another wheel (such as <code>torch</code>, <code>pyarrow</code>, <code>numpy</code>, or <code>nvidia-*</code>), wrap that wheel target in <code>pycross_wheel_cc_import</code> and add it to <code>native_deps</code>:</p>
 <pre><code>load("@pypi//_backend:setuptools_build.bzl", "setuptools_build")
@@ -691,14 +754,15 @@ uv.repo(
 </tr>
 </tbody></table>
 <p>When a repo transitions to a <code>platform</code>, Bazel ignores that platform's <code>flags</code>, so pin variant or compiler flags with <code>repo(flags = ...)</code> or <code>repo(settings = ...)</code>.</p>
-<p>Transitions apply to the repository's whole dependency closure, including sdist builds, so each transitioned repository compiles its sdists in a separate configuration. See <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_uv.md" target="_blank" rel="noopener noreferrer"><code>docs/ext_uv.md</code></a> for flag syntax details.</p>
+<p>Transitions apply to the repository's whole dependency closure, including sdist builds, so each transitioned repository compiles its sdists in a separate configuration. See <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_uv.md" target="_blank" rel="noopener noreferrer"><code>docs/ext_uv.md</code></a> for flag syntax details.</p>
 <hr>
 <h2>Unavailable packages</h2>
+<p>When a PEP 508 environment marker from a root dependency or resolution fork evaluates to false for the target environment, library targets (<code>:pkg</code>, <code>:[extra]</code>, <code>:[]</code>) resolve to an empty <code>py_library</code>. This matches how <code>uv</code> and <code>pip</code> omit off-marker dependencies. Targets with guarded imports, such as <code>tomli</code> on Python 3.11+ or <code>colorama</code> on Linux, still build and test under <code>bazel test //...</code> without adding the package to <code>sys.path</code>. File targets (<code>:wheel</code>, <code>:dist_info</code>, <code>:sdist</code>) remain unavailable when their markers do not match.</p>
 <p>A package is unavailable in the target environment when any of these apply:</p>
 <ul>
-<li>No compatible wheel is available, and there is no sdist to build.</li>
-<li>No resolution-marker fork matches the target environment.</li>
+<li>No compatible wheel is available, and there is no sdist to build (when its markers match or are absent).</li>
 <li>The selected conflict variant excludes the package.</li>
+<li>A file target (<code>:wheel</code>, <code>:dist_info</code>, or <code>:sdist</code>) has no matching PEP 508 environment marker.</li>
 </ul>
 <p><code>--@rules_pycross//pycross/settings:unavailable_package_mode</code> controls how unavailable packages behave:</p>
 <table>
@@ -739,7 +803,7 @@ uv.package(
     precompile = "enabled",
     workspace = "pypi",
 )</code></pre>
-<p>Precompiled installs are tied to one Python version, and an interpreter patch release re-runs them. Uncompiled pure-Python installs are shared across Python versions. Enable <code>precompile</code> on the large packages that need it rather than globally to limit that rebuild cost. Pass <code>--@rules_pycross//pycross/settings:precompile_invalidation_mode=unchecked_hash</code> to share precompiled installs between target fastbuild and exec opt builds under path mapping. See <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/rules.md#pycross_wheel_library" target="_blank" rel="noopener noreferrer"><code>pycross_wheel_library</code></a> for invalidation details.</p>
+<p>Precompiled installs are tied to one Python version, and an interpreter patch release re-runs them. Uncompiled pure-Python installs are shared across Python versions. Enable <code>precompile</code> on the large packages that need it rather than globally to limit that rebuild cost. Pass <code>--@rules_pycross//pycross/settings:precompile_invalidation_mode=unchecked_hash</code> to share precompiled installs between target fastbuild and exec opt builds under path mapping. See <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/rules.md#pycross_wheel_library" target="_blank" rel="noopener noreferrer"><code>pycross_wheel_library</code></a> for invalidation details.</p>
 <h4>Console scripts</h4>
 <p>Each package exposes <code>:dist_info</code> for <code>rules_python</code>'s <code>py_console_script_binary</code>:</p>
 <pre><code>load("@rules_python//python/entry_points:py_console_script_binary.bzl", "py_console_script_binary")
@@ -825,9 +889,9 @@ use_repo(uv, "pypi")</code></pre>
 <hr>
 <h2>Reference</h2>
 <ul>
-<li>Module extensions: <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_uv.md" target="_blank" rel="noopener noreferrer"><code>uv</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_pdm.md" target="_blank" rel="noopener noreferrer"><code>pdm</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_poetry.md" target="_blank" rel="noopener noreferrer"><code>poetry</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_pylock.md" target="_blank" rel="noopener noreferrer"><code>pylock</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_pycross.md" target="_blank" rel="noopener noreferrer"><code>pycross</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_backends.md" target="_blank" rel="noopener noreferrer"><code>backends</code></a></li>
-<li>Backend overrides and rules: <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_setuptools.md" target="_blank" rel="noopener noreferrer"><code>setuptools</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_meson.md" target="_blank" rel="noopener noreferrer"><code>meson</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_cmake.md" target="_blank" rel="noopener noreferrer"><code>cmake</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_maturin.md" target="_blank" rel="noopener noreferrer"><code>maturin</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_setuptools_rust.md" target="_blank" rel="noopener noreferrer"><code>setuptools_rust</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/ext_pep517.md" target="_blank" rel="noopener noreferrer"><code>pep517</code></a></li>
-<li>Core rules and backend API: <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/rules.md" target="_blank" rel="noopener noreferrer">rules</a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/maturin_rules.md" target="_blank" rel="noopener noreferrer">maturin rules</a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/backend.md" target="_blank" rel="noopener noreferrer">backend author API</a>, <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/docs/toolchain.md" target="_blank" rel="noopener noreferrer">toolchains</a></li>
-<li>Working examples: <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/examples/" target="_blank" rel="noopener noreferrer"><code>examples/</code></a> and <a href="https://github.com/jvolkman/rules_pycross/blob/fb48d42bc4dc11ac03df74f90b0f66840edee308/tests/e2e/" target="_blank" rel="noopener noreferrer"><code>tests/e2e/</code></a></li>
+<li>Module extensions: <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_uv.md" target="_blank" rel="noopener noreferrer"><code>uv</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_pdm.md" target="_blank" rel="noopener noreferrer"><code>pdm</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_poetry.md" target="_blank" rel="noopener noreferrer"><code>poetry</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_pylock.md" target="_blank" rel="noopener noreferrer"><code>pylock</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_pycross.md" target="_blank" rel="noopener noreferrer"><code>pycross</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_backends.md" target="_blank" rel="noopener noreferrer"><code>backends</code></a></li>
+<li>Backend overrides and rules: <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_setuptools.md" target="_blank" rel="noopener noreferrer"><code>setuptools</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_meson.md" target="_blank" rel="noopener noreferrer"><code>meson</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_cmake.md" target="_blank" rel="noopener noreferrer"><code>cmake</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_maturin.md" target="_blank" rel="noopener noreferrer"><code>maturin</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_setuptools_rust.md" target="_blank" rel="noopener noreferrer"><code>setuptools_rust</code></a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/ext_pep517.md" target="_blank" rel="noopener noreferrer"><code>pep517</code></a></li>
+<li>Core rules and backend API: <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/rules.md" target="_blank" rel="noopener noreferrer">rules</a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/maturin_rules.md" target="_blank" rel="noopener noreferrer">maturin rules</a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/backend.md" target="_blank" rel="noopener noreferrer">backend author API</a>, <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/docs/toolchain.md" target="_blank" rel="noopener noreferrer">toolchains</a></li>
+<li>Working examples: <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/examples/" target="_blank" rel="noopener noreferrer"><code>examples/</code></a> and <a href="https://github.com/jvolkman/rules_pycross/blob/HEAD/tests/e2e/" target="_blank" rel="noopener noreferrer"><code>tests/e2e/</code></a></li>
 </ul>
 </div></div></div></div></div><div class="dependents"></div></div><div class="PageLayout-pane"><div><div><div><h3 class="h3 d-flex flex-items-center mb-2 "><span>About</span></h3><p class="f4 mb-3 color-fg-muted">Bazel + Python rules for cross-platform external dependencies</p><a class="d-inline-flex flex-column flex-content-start" href="https://github.com/jvolkman/rules_pycross" title="@jvolkman"><span class="text-small mb-1 color-fg-muted" style="min-width: 0; word-break: break-all">@jvolkman/rules_pycross</span><img class="avatar flex-shrink-0 rounded" style="padding: 2px" width="48" height="48" src="https://github.com/jvolkman.png" alt="@jvolkman"></a><div class="mt-3"><a class="Link--muted d-flex flex-items-center mb-2" href="https://github.com/jvolkman/rules_pycross"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g><path d="M6.906.664a1.749 1.749 0 0 1 2.187 0l5.25 4.2c.415.332.657.835.657 1.367v7.019A1.75 1.75 0 0 1 13.25 15h-3.5a.75.75 0 0 1-.75-.75V9H7v5.25a.75.75 0 0 1-.75.75h-3.5A1.75 1.75 0 0 1 1 13.25V6.23c0-.531.242-1.034.657-1.366l5.25-4.2Zm1.25 1.171a.25.25 0 0 0-.312 0l-5.25 4.2a.25.25 0 0 0-.094.196v7.019c0 .138.112.25.25.25H5.5V8.25a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 .75.75v5.25h2.75a.25.25 0 0 0 .25-.25V6.23a.25.25 0 0 0-.094-.195Z"></path></g></svg></span><span>Homepage</span></a><div class="d-flex flex-items-center mb-2 color-fg-muted"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z"></path></g></svg></span><span class="mr-1 text-bold">98</span><span>stars</span></div><div class="d-flex flex-items-center mb-2 color-fg-muted"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g><path d="M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"></path></g></svg></span><span>Monday, November 30, 2026</span></div><a class="Link--muted d-flex flex-items-center mb-2" href="https://github.com/bazelbuild/bazel-central-registry/pull/12123"><img class="avatar circle mr-2 flex-shrink-0" width="20" height="20" src="https://github.com/jvolkman.png" alt="@jvolkman"><span title="{rules_pycross,rules_pycross_backend_maturin}@2.3.0 (#12123)"><span class="text-mono">#12123</span> <span class="text-light">{rules_pycross,rules_pycross_...</span></span></a></div></div></div><div class="border-top my-3"></div><div><div><h3 class="h3 d-flex flex-items-center mb-2 "><span>Languages</span></h3><div class="mb-2" style="display: flex; height: 8px; overflow: hidden; border-radius: 6px"><span style="width: 74.2%; background-color: var(--lang-Starlark-bg, #ccc)" title="Starlark: 74.2%"> </span><span style="width: 23.3%; background-color: var(--lang-Python-bg, #ccc)" title="Python: 23.3%"> </span><span style="width: 2%; background-color: var(--lang-Shell-bg, #ccc)" title="Shell: 2%"> </span><span style="width: 0.4%; background-color: var(--lang-Go-Template-bg, #ccc)" title="Go Template: 0.4%"> </span></div><div class="mb-2"><div class="d-flex flex-items-center "><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g fill="var(--lang-Starlark-bg, currentColor)"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"></path></g></svg></span><a class="Link--primary text-bold" href="/modules/list/all/Starlark">Starlark</a><span class="ml-2 color-fg-muted">74.2%</span></div><div class="d-flex flex-items-center text-small"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g fill="var(--lang-Python-bg, currentColor)"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"></path></g></svg></span><span>Python</span><span class="ml-2 color-fg-muted">23.3%</span></div><div class="d-flex flex-items-center text-small"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g fill="var(--lang-Shell-bg, currentColor)"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"></path></g></svg></span><span>Shell</span><span class="ml-2 color-fg-muted">2%</span></div><div class="d-flex flex-items-center text-small"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g fill="var(--lang-Go-Template-bg, currentColor)"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"></path></g></svg></span><span>Go Template</span><span class="ml-2 color-fg-muted">0.4%</span></div><div class="d-flex flex-items-center text-small"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g fill="var(--lang-C-bg, currentColor)"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"></path></g></svg></span><span>C</span><span class="ml-2 color-fg-muted">0%</span></div><div class="d-flex flex-items-center text-small"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g fill="var(--lang-Cplusplus-bg, currentColor)"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"></path></g></svg></span><span>C++</span><span class="ml-2 color-fg-muted">0%</span></div><div class="d-flex flex-items-center text-small"><span class="mr-2"><svg height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg" class="octicon"><g fill="var(--lang-HTML-bg, currentColor)"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"></path></g></svg></span><span>HTML</span><span class="ml-2 color-fg-muted">0%</span></div></div></div></div><div class="border-top my-3"></div><div><div><h3 class="h3 d-flex flex-items-center mb-2 "><span>Maintainers</span><span class="ml-1" style="margin-top: -4px"><label class="Counter ml-1">1</label></span></h3><div class="d-flex flex-wrap"><div class="m-1"><a class="d-inline-block" href="/maintainers/jvolkman" title="Jeremy Volkman"><img class="avatar circle" loading="lazy" decoding="async" width="48" height="48" src="https://github.com/jvolkman.png" alt="@jvolkman"></a></div></div></div></div><div class="border-top my-3"></div><div><div><h3 class="h3 d-flex flex-items-center mb-2 "><span>Versions</span><span class="ml-1" style="margin-top: -4px"><label class="Counter ml-1">20</label></span></h3><table class="width-full"><tbody><tr><td title="2.3.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.3.0"><span class="text-bold f4">2.3.0</span><sup class="color-fg-attention"> +9d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-11-30</span></div></td></tr><tr><td title="2.2.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.2.0"><a class="Box-row-link f5" href="/modules/rules_pycross/2.2.0">2.2.0</a><sup class="color-fg-attention"> +2d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-11-20</span></div></td></tr><tr><td title="2.1.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.1.0"><a class="Box-row-link f5" href="/modules/rules_pycross/2.1.0">2.1.0</a><sup class="color-fg-attention"> +1.0mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-11-18</span></div></td></tr><tr><td title="2.0.1; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.0.1"><a class="Box-row-link f5" href="/modules/rules_pycross/2.0.1">2.0.1</a><sup class="color-fg-attention"> +5d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-10-18</span></div></td></tr><tr><td title="2.0.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.0.0"><a class="Box-row-link f5" href="/modules/rules_pycross/2.0.0">2.0.0</a><sup class="color-fg-attention"> +2.8mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-10-12</span></div></td></tr><tr><td title="2.0.0-alpha.2; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.0.0-alpha.2"><a class="Box-row-link f5" href="/modules/rules_pycross/2.0.0-alpha.2">2.0.0-alpha.2</a><sup class="color-fg-attention"> +11d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-07-19</span></div></td></tr><tr><td title="2.0.0-alpha.1; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.0.0-alpha.1"><a class="Box-row-link f5" href="/modules/rules_pycross/2.0.0-alpha.1">2.0.0-alpha.1</a><sup class="color-fg-attention"> +16d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-07-07</span></div></td></tr><tr><td title="2.0.0-alpha.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="2.0.0-alpha.0"><a class="Box-row-link f5" href="/modules/rules_pycross/2.0.0-alpha.0">2.0.0-alpha.0</a><sup class="color-fg-attention"> +2h</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-06-20</span></div></td></tr><tr><td title="0.8.3; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 18%, transparent 18%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.8.3"><a class="Box-row-link f5" href="/modules/rules_pycross/0.8.3">0.8.3</a><sup class="color-fg-attention"> +1.4mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">18%<sup> 6</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-06-20</span></div></td></tr><tr><td title="0.8.2; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 0%, transparent 0%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.8.2"><a class="Box-row-link f5" href="/modules/rules_pycross/0.8.2">0.8.2</a><sup class="color-fg-attention"> +4.9mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2026-05-08</span></div></td></tr><tr><td title="0.8.1; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 9%, transparent 9%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.8.1"><a class="Box-row-link f5" href="/modules/rules_pycross/0.8.1">0.8.1</a><sup class="color-fg-attention"> +5.5mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">9%<sup> 3</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2025-12-13</span></div></td></tr><tr><td title="0.8.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 9%, transparent 9%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.8.0"><a class="Box-row-link f5" href="/modules/rules_pycross/0.8.0">0.8.0</a><sup class="color-fg-attention"> +5.3mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">9%<sup> 3</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2025-07-01</span></div></td></tr><tr><td title="0.7.1; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 9%, transparent 9%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.7.1"><a class="Box-row-link f5" href="/modules/rules_pycross/0.7.1">0.7.1</a><sup class="color-fg-attention"> +6.3mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">9%<sup> 3</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2025-01-23</span></div></td></tr><tr><td title="0.6.1; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 27%, transparent 27%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.6.1"><a class="Box-row-link f5" href="/modules/rules_pycross/0.6.1">0.6.1</a><sup class="color-fg-attention"> +1.2mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">27%<sup> 9</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2024-07-17</span></div></td></tr><tr><td title="0.6.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 0%, transparent 0%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.6.0"><a class="Box-row-link f5" href="/modules/rules_pycross/0.6.0">0.6.0</a><sup class="color-fg-attention"> +1.5mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2024-06-12</span></div></td></tr><tr><td title="0.5.4; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 3%, transparent 3%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.5.4"><a class="Box-row-link f5" href="/modules/rules_pycross/0.5.4">0.5.4</a><sup class="color-fg-attention"> +12d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding: 0 0.5em;">3%<sup> 1</sup></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2024-04-29</span></div></td></tr><tr><td title="0.5.3; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 0%, transparent 0%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.5.3"><a class="Box-row-link f5" href="/modules/rules_pycross/0.5.3">0.5.3</a><sup class="color-fg-attention"> +2.4mo</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2024-04-16</span></div></td></tr><tr><td title="0.5.2; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 0%, transparent 0%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.5.2"><a class="Box-row-link f5" href="/modules/rules_pycross/0.5.2">0.5.2</a><sup class="color-fg-attention"> +3d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2024-02-05</span></div></td></tr><tr><td title="0.5.1; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 0%, transparent 0%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.5.1"><a class="Box-row-link f5" href="/modules/rules_pycross/0.5.1">0.5.1</a><sup class="color-fg-attention"> +2d</sup></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2024-02-01</span></div></td></tr><tr><td title="0.5.0; compatibility level 1" colspan="2" class="py-1" style="background: linear-gradient(to right, var(--color-accent-muted) 0%, transparent 0%);"><div style="display: flex; align-items: center;"><span style="position: relative; padding-right: 0.5em;" data-version="0.5.0"><a class="Box-row-link f5" href="/modules/rules_pycross/0.5.0">0.5.0</a></span><span class="dotted-leader"></span><span class="text-small color-fg-muted" style="padding-left: 0.5em;">2024-01-30</span></div></td></tr></tbody></table></div></div></div></div></div></div></div></div></div></div></div></div></div><div class="PageLayout-footer mt-5"> </div></div></div></div></body></html>

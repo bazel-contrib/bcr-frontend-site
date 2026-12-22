@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.6ab0fc7a.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.d946c48a.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.a95ac4d0.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.f07cabb8.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.9f8ae3cb.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.107b199e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.a43637bb.js" defer=""></script>
-		<script src="/registry.f8845aa5.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.a99bff5b.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_pycross_backend_maturin/2.3.0"></head>
 
 	<body style="margin: 0 auto">
@@ -167,9 +167,9 @@
 </tbody></table>
 <h3>Native C/C++ toolchain setup</h3>
 <p>Building source distributions with C or C++ code requires a C/C++ toolchain. For cross-platform builds, register <a href="https://github.com/hermeticbuild/hermetic-llvm">hermetic-llvm</a> (<code>llvm</code> on BCR):</p>
-<pre><code lang="py">bazel_dep(name = "llvm", version = "0.8.24")
-
-register_toolchains("@llvm//toolchain:all")</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "llvm"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.8.24"</span><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@llvm//toolchain:all"</span><span style="color:#24292E">)</span></span></code></pre>
 <p>Pass <code>--platforms=@llvm//platforms:linux_aarch64</code> or <code>--platforms=@llvm//platforms:macos_aarch64</code> to cross-compile.</p>
 <p>For Windows targets built on Windows, the C/C++ build layer takes <code>PATH</code>,
 <code>INCLUDE</code>, and <code>LIB</code> from the selected MSVC toolchain. SDK paths are placed
@@ -270,82 +270,82 @@ backend runs.</p>
 </tbody></table>
 <h3>Transitive package aliases</h3>
 <p><code>"*"</code> does not include <code>"transitive"</code>. Add <code>"transitive"</code> explicitly when you want <code>@pypi//&lt;pkg&gt;</code> labels for indirect dependencies:</p>
-<pre><code>uv.repo(
-    dependency_groups = ["default", "transitive"],
-    workspace = "pypi",
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"default"</span><span style="color:#24292E">, </span><span style="color:#032F62">"transitive"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>If the lock file has several versions of an indirect dependency, its alias chooses between them with a <code>select()</code> on the resolution markers. When markers cannot tell them apart, <code>rules_pycross</code> warns and uses the highest version.</p>
 <h3>Testonly dependencies and precedence</h3>
 <p>Appending <code>;testonly</code> marks those generated targets <code>testonly = True</code>. It also moves them from <code>all_requirements</code> into <code>all_testonly_requirements</code> in <code>requirements.bzl</code>.</p>
 <p><code>"transitive;testonly"</code> marks only indirect packages that are reachable exclusively from <code>testonly</code> groups. Packages shared with production groups stay non-testonly:</p>
-<pre><code>uv.repo(
-    dependency_groups = ["default", "group:test;testonly", "transitive;testonly"],
-    workspace = "pypi",
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"default"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:test;testonly"</span><span style="color:#24292E">, </span><span style="color:#032F62">"transitive;testonly"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <p>Specifiers apply in order, and later entries win. <code>"*"</code> sets the <code>testonly</code> state for every group and clears earlier overrides:</p>
-<pre><code># Everything is testonly except group:dev
-uv.repo(
-    dependency_groups = ["*;testonly", "group:dev"],
-    workspace = "pypi",
-)
-
-# Only group:test is testonly
-uv.repo(
-    dependency_groups = ["*", "group:test;testonly"],
-    workspace = "pypi",
-)
-
-# The trailing "*" clears the earlier testonly mark on group:dev
-uv.repo(
-    dependency_groups = ["group:dev;testonly", "*"],
-    workspace = "pypi",
-)</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># Everything is testonly except group:dev</span></span>
+<span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"*;testonly"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:dev"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D"># Only group:test is testonly</span></span>
+<span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"*"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:test;testonly"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D"># The trailing "*" clears the earlier testonly mark on group:dev</span></span>
+<span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"group:dev;testonly"</span><span style="color:#24292E">, </span><span style="color:#032F62">"*"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "pypi"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span></code></pre>
 <hr>
 <h2>Workspaces and package settings</h2>
 <h3>Monorepos and multiple lock files</h3>
 <p>A workspace lock file can feed one shared repository or separate repositories per member. Repositories in the same <code>workspace()</code> share backing per-package repositories, so common wheels and source builds run once:</p>
-<pre><code>uv = use_extension("@rules_pycross//pycross/extensions:uv.bzl", "uv")
-
-uv.workspace(
-    name = "shared",
-    lock_file = "//:uv.lock",
-)
-
-# All workspace members in one repo:
-uv.repo(
-    name = "lock_all",
-    projects = ["*"],
-    workspace = "shared",
-)
-
-# Or separate repos per member:
-uv.repo(
-    name = "lock_a",
-    projects = ["project-a"],
-    workspace = "shared",
-)
-uv.repo(
-    name = "lock_b",
-    projects = ["project-b"],
-    dependency_groups = ["default", "optional:grpc", "group:testing"],
-    workspace = "shared",
-)
-use_repo(uv, "lock_all", "lock_a", "lock_b")</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">uv </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_pycross//pycross/extensions:uv.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"uv"</span><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E">uv.workspace(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    lock_file</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//:uv.lock"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D"># All workspace members in one repo:</span></span>
+<span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lock_all"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    projects</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"*"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D"># Or separate repos per member:</span></span>
+<span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lock_a"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    projects</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"project-a"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"><span style="color:#24292E">uv.repo(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "lock_b"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    projects</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"project-b"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    dependency_groups</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"default"</span><span style="color:#24292E">, </span><span style="color:#032F62">"optional:grpc"</span><span style="color:#24292E">, </span><span style="color:#032F62">"group:testing"</span><span style="color:#24292E">],</span></span>
+<span class="line"><span style="color:#E36209">    workspace</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "shared"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"><span style="color:#24292E">use_repo(uv, </span><span style="color:#032F62">"lock_all"</span><span style="color:#24292E">, </span><span style="color:#032F62">"lock_a"</span><span style="color:#24292E">, </span><span style="color:#032F62">"lock_b"</span><span style="color:#24292E">)</span></span></code></pre>
 <p>When a repository covers multiple projects, each group in <code>dependency_groups</code> only needs to exist in one of them.</p>
 <p>For independent lock files, declare separate <code>workspace()</code> tags:</p>
-<pre><code>uv.workspace(
-    name = "frontend_deps",
-    lock_file = "//frontend:uv.lock",
-)
-uv.workspace(
-    name = "ml_deps",
-    lock_file = "//ml:uv.lock",
-)
-use_repo(uv, "frontend_deps", "ml_deps")</code></pre>
+<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">uv.workspace(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "frontend_deps"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    lock_file</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//frontend:uv.lock"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"><span style="color:#24292E">uv.workspace(</span></span>
+<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "ml_deps"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#E36209">    lock_file</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "//ml:uv.lock"</span><span style="color:#24292E">,</span></span>
+<span class="line"><span style="color:#24292E">)</span></span>
+<span class="line"><span style="color:#24292E">use_repo(uv, </span><span style="color:#032F62">"frontend_deps"</span><span style="color:#24292E">, </span><span style="color:#032F62">"ml_deps"</span><span style="color:#24292E">)</span></span></code></pre>
 <h3>Project files and custom indexes</h3>
 <p><code>rules_pycross</code> discovers member <code>pyproject.toml</code> files from paths in the lock file (relative to the lock file's directory), or falls back to a <code>pyproject.toml</code> next to the lock file.</p>
 <p>Use <code>extra_project_files</code> to add <code>pyproject.toml</code> files that are not listed as workspace members:</p>
-<pre><code>uv.workspace(
+<pre><code lang="py">uv.workspace(
     name = "pypi",
     lock_file = "//:uv.lock",
     extra_project_files = ["//:pyproject.toml", "//tools:pyproject.toml"],

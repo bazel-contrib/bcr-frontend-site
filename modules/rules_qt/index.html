@@ -35,12 +35,12 @@
 		<link rel="icon" href="/favicon.png">
 		<link href="/bcr.86797b20.css" type="text/css" rel="stylesheet">
 		<link href="/primer.663784e2.css" type="text/css" rel="stylesheet">
-		<meta name="bcr:symbols-url" content="/symbols.bc417e62.pb.gz">
-		<meta name="bcr:packages-url" content="/packages.6b5871a5.pb.gz">
+		<meta name="bcr:symbols-url" content="/symbols.249207e9.pb.gz">
+		<meta name="bcr:packages-url" content="/packages.17db0bfe.pb.gz">
 		<meta name="bcr:bazelflagdb-url" content="/bazelflagdb.107b199e.pb.gz">
 		<meta name="bcr:manifest-url" content="/manifest.pb.gz">
 		<script src="/bcr.10c6b2c4.js" defer=""></script>
-		<script src="/registry.adf1a514.pb.gz.b64.js" defer=""></script>
+		<script src="/registry.56a95f6e.pb.gz.b64.js" defer=""></script>
 	<meta name="bcr:prerendered-path" content="/modules/rules_qt/0.1.1"></head>
 
 	<body style="margin: 0 auto">
@@ -233,16 +233,16 @@ the <a href="https://github.com/Vertexwahn/rules_qt6/blob/e739a2fc08da6ea87e8a6e
 <span class="line"><span style="color:#24292E">qt </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_qt//extension:qt.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"fetch"</span><span style="color:#24292E">)</span></span>
 <span class="line"><span style="color:#24292E">qt.install(</span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "6.12.1"</span><span style="color:#24292E">)</span></span></code></pre>
 <p>The Qt toolchains (moc, rcc, and uic) are registered by rules_qt. Use the rules in your <code>BUILD.bazel</code> files:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">load(</span><span style="color:#032F62">"@rules_qt//:qt.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"qt_cc_binary"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">qt_cc_binary(</span></span>
-<span class="line"><span style="color:#E36209">    name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "hello_world"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    srcs</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"hello_world.cpp"</span><span style="color:#24292E">],</span></span>
-<span class="line"><span style="color:#E36209">    deps</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">        "@rules_qt//:qt_core"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "@rules_qt//:qt_widgets"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#24292E">    ],</span></span>
-<span class="line"><span style="color:#24292E">)</span></span></code></pre>
+<pre><code lang="py">load("@rules_qt//:qt.bzl", "qt_cc_binary")
+
+qt_cc_binary(
+    name = "hello_world",
+    srcs = ["hello_world.cpp"],
+    deps = [
+        "@rules_qt//:qt_core",
+        "@rules_qt//:qt_widgets",
+    ],
+)</code></pre>
 <p><code>qt_cc_library</code> runs moc on its <code>hdrs</code> with the include paths, defines and headers of its <code>deps</code> (and its own <code>defines</code>
 and <code>local_defines</code>) - macros from included headers, e.g. <code>namespace</code> macros around <code>Q_OBJECT</code> classes, are expanded
 also in sandboxed builds.</p>
@@ -265,34 +265,34 @@ moc is now taken from the Qt toolchain like rcc and uic - own toolchains (<code>
 The <code>*_cmd</code> attributes of <code>qt_toolchain</code> are deprecated - use <code>moc</code>, <code>rcc</code>, and <code>uic</code>.</p>
 <h3>Building Qt from source (<code>qt.compile</code>)</h3>
 <p>Instead of fetching prebuilt binaries with <code>qt.install</code>, you can build Qt (and optionally Shiboken6 / PySide6) hermetically from source using the <code>build</code> extension. For full hermeticity (no host compiler or Linux <code>apt</code> packages required, and seamless cross-compilation across Linux, macOS, and Windows), we strongly recommend pairing <code>qt.compile</code> with the BCR <a href="https://registry.bazel.build/modules/llvm"><code>llvm</code></a> (<code>hermetic-llvm</code>) toolchain in your root <code>MODULE.bazel</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#6A737D"># Setup hermetic LLVM toolchain</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "llvm"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.8.28"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">llvm </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@llvm//extensions:llvm.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"llvm"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">llvm.version(</span><span style="color:#E36209">llvm_version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "21.1.8"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">llvm.configure(</span><span style="color:#E36209">targets</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span><span style="color:#032F62">"AArch64"</span><span style="color:#24292E">, </span><span style="color:#032F62">"X86"</span><span style="color:#24292E">])</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">register_toolchains(</span><span style="color:#032F62">"@llvm//toolchain:all"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#6A737D"># Setup Qt 6</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">bazel_dep(</span><span style="color:#E36209">name</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "rules_qt"</span><span style="color:#24292E">, </span><span style="color:#E36209">version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "0.1.1"</span><span style="color:#24292E">)</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#24292E">qt </span><span style="color:#D73A49">=</span><span style="color:#24292E"> use_extension(</span><span style="color:#032F62">"@rules_qt//extension:qt.bzl"</span><span style="color:#24292E">, </span><span style="color:#032F62">"build"</span><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#24292E">qt.compile(</span></span>
-<span class="line"><span style="color:#E36209">    version</span><span style="color:#D73A49"> =</span><span style="color:#032F62"> "6.12.1"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#E36209">    components</span><span style="color:#D73A49"> =</span><span style="color:#24292E"> [</span></span>
-<span class="line"><span style="color:#032F62">        "qtbase"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#032F62">        "qtdeclarative"</span><span style="color:#24292E">,</span></span>
-<span class="line"><span style="color:#6A737D">        # Optional: "pyside6", "shiboken6", "qtmultimedia", ...</span></span>
-<span class="line"><span style="color:#24292E">    ],</span></span>
-<span class="line"><span style="color:#24292E">)</span></span>
-<span class="line"><span style="color:#6A737D"># Optional: expose the @qt hub repo (provides @qt//&lt;component&gt;:&lt;target&gt;, e.g. @qt//pyside6:PySide6)</span></span>
-<span class="line"><span style="color:#24292E">use_repo(qt, </span><span style="color:#032F62">"qt"</span><span style="color:#24292E">)</span></span></code></pre>
+<pre><code># Setup hermetic LLVM toolchain
+
+bazel_dep(name = "llvm", version = "0.8.28")
+
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+llvm.version(llvm_version = "21.1.8")
+llvm.configure(targets = ["AArch64", "X86"])
+
+register_toolchains("@llvm//toolchain:all")
+
+# Setup Qt 6
+
+bazel_dep(name = "rules_qt", version = "0.1.1")
+
+qt = use_extension("@rules_qt//extension:qt.bzl", "build")
+qt.compile(
+    version = "6.12.1",
+    components = [
+        "qtbase",
+        "qtdeclarative",
+        # Optional: "pyside6", "shiboken6", "qtmultimedia", ...
+    ],
+)
+# Optional: expose the @qt hub repo (provides @qt//&lt;component&gt;:&lt;target&gt;, e.g. @qt//pyside6:PySide6)
+use_repo(qt, "qt")</code></pre>
 <p>And disable host C++ toolchain auto-detection in <code>.bazelrc</code>:</p>
-<pre class="shiki github-light" style="background-color:#fff;color:#24292e" tabindex="0"><code><span class="line"><span style="color:#24292E">common </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">repo_env</span><span style="color:#D73A49">=</span><span style="color:#005CC5">BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN</span><span style="color:#D73A49">=</span><span style="color:#005CC5">1</span></span>
-<span class="line"><span style="color:#24292E">common </span><span style="color:#B31D28;font-style:italic">--</span><span style="color:#24292E">incompatible_enable_cc_toolchain_resolution</span></span></code></pre>
+<pre><code>common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+common --incompatible_enable_cc_toolchain_resolution</code></pre>
 <p>Once a module calls <code>qt.compile</code>, all <code>@rules_qt//:qt_*</code> libraries, rules (<code>qt_cc_binary</code>, <code>qt_cc_library</code>, <code>qt_qml_module</code>, <code>qt_repc</code>, etc.), and the Qt toolchain switch automatically to the source build. Transitive component dependencies are resolved automatically.</p>
 <ul>
 <li><strong>Toolchain &amp; full reference config:</strong> Building from source requires Bazel 9+. See <a href="https://github.com/Vertexwahn/rules_qt6/blob/e739a2fc08da6ea87e8a6e10776cae6964f81509/tests_source/MODULE.bazel" target="_blank" rel="noopener noreferrer"><code>tests_source/MODULE.bazel</code></a> and <a href="https://github.com/Vertexwahn/rules_qt6/blob/e739a2fc08da6ea87e8a6e10776cae6964f81509/tests_source/.bazelrc" target="_blank" rel="noopener noreferrer"><code>tests_source/.bazelrc</code></a> for the complete working setup (including macOS SDK frameworks for macOS/cross-compile builds). No Linux system <code>apt</code> packages are needed.</li>
@@ -305,7 +305,7 @@ The <code>*_cmd</code> attributes of <code>qt_toolchain</code> are deprecated - 
 </ul>
 <h3>Adding a new Qt version</h3>
 <p>For <strong>prebuilt Qt</strong> (<code>qt.install</code>), generate the download paths and SHA-256 hashes:</p>
-<pre><code lang="py">python3 extension/versions/generate.py 6.12.1</code></pre>
+<pre><code>python3 extension/versions/generate.py 6.12.1</code></pre>
 <p>Afterwards, add the new version to <a href="https://github.com/Vertexwahn/rules_qt6/blob/e739a2fc08da6ea87e8a6e10776cae6964f81509/extension/qt_versions.bzl" target="_blank" rel="noopener noreferrer"><code>extension/qt_versions.bzl</code></a>
 and to the CI matrix (<a href="https://github.com/Vertexwahn/rules_qt6/blob/e739a2fc08da6ea87e8a6e10776cae6964f81509/.github/workflows/bazel_build.yml" target="_blank" rel="noopener noreferrer"><code>.github/workflows/bazel_build.yml</code></a>).</p>
 <p>For <strong>from-source Qt</strong> (<code>qt.compile</code>), generate the source archive manifest and check for file drift against the base overlay:</p>
